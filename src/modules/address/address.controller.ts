@@ -11,7 +11,13 @@ import {
   HttpStatus,
   HttpException,
   ParseIntPipe,
+  NotFoundException,
+  Req,
 } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Request } from 'express';
+import { IsNull, Not, Repository } from 'typeorm';
+import { User } from '../users/entities/user.entity';
 import { ApiTags, ApiSecurity, ApiOperation } from '@nestjs/swagger';
 import { getParams } from '../../common/helpers/params';
 import { AddressService } from './address.service';
@@ -23,16 +29,43 @@ import { UpdateAddressDto } from './dto/update-address.dto';
 @ApiSecurity('token')
 @Controller('address')
 export class AddressController {
-  constructor(private readonly addressService: AddressService) {}
+  constructor(
+    private readonly addressService: AddressService,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
+  ) {}
+
+  /**
+   * Endereço de outro usuário é dado pessoal: responde 404 como se não existisse.
+   * Endereços sem dono (ex.: de empresas) seguem acessíveis até existirem perfis de acesso.
+   */
+  private async assertNotOthersAddress(request: Request, id: number) {
+    const owner = await this.userRepository.findOne({
+      select: ['id'],
+      where: { address_id: id },
+    });
+
+    if (owner && owner.id !== request.user?.id)
+      throw new NotFoundException('Not found');
+  }
 
   @ApiOperation({
     description: 'Listagem de endereços utilizando filtros.',
     tags: ['Address'],
   })
   @Get()
-  find(@Query() query?: FindAddressDto) {
+  async find(@Req() request: Request, @Query() query?: FindAddressDto) {
     const params = getParams(query);
-    return this.addressService.find(params);
+    const [addresses, others] = await Promise.all([
+      this.addressService.find(params),
+      this.userRepository.find({
+        select: ['address_id'],
+        where: { address_id: Not(IsNull()), id: Not(request.user?.id ?? 0) },
+      }),
+    ]);
+
+    const hidden = new Set(others.map(({ address_id }) => address_id));
+    return addresses.filter(({ id }) => !hidden.has(id));
   }
 
   @ApiOperation({
@@ -40,7 +73,11 @@ export class AddressController {
     tags: ['Address'],
   })
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
+  async findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() request: Request,
+  ) {
+    await this.assertNotOthersAddress(request, id);
     return this.addressService.findOne(id);
   }
 
@@ -63,7 +100,9 @@ export class AddressController {
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateAddressDto: UpdateAddressDto,
+    @Req() request: Request,
   ) {
+    await this.assertNotOthersAddress(request, id);
     const response = await this.addressService.update(id, updateAddressDto);
 
     if (response === null)
@@ -76,7 +115,8 @@ export class AddressController {
   })
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Param('id', ParseIntPipe) id: number) {
+  async remove(@Param('id', ParseIntPipe) id: number, @Req() request: Request) {
+    await this.assertNotOthersAddress(request, id);
     const response = await this.addressService.remove(id);
 
     if (response === null)

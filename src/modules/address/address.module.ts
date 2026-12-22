@@ -4,9 +4,10 @@ import { AuthMiddleware } from '../../common/middlewares/auth.middleware';
 import { AddressController } from './address.controller';
 import { AddressService } from './address.service';
 import { Address } from './entities/address.entity';
+import { User } from '../users/entities/user.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Address])],
+  imports: [TypeOrmModule.forFeature([Address, User])],
   providers: [AddressService],
   controllers: [AddressController],
   exports: [TypeOrmModule],
