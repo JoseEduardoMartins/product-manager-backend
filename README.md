@@ -37,6 +37,24 @@ Em produção use `false` e gerencie o schema por migrations.
 
 Leitura do catálogo (`GET` em products, categories, countries, state, cities) é pública.
 
+## Carrinho e pedidos
+
+Rotas protegidas e sempre do usuário logado (item ou pedido de outro usuário responde 404).
+
+| Rota | Para quê |
+| --- | --- |
+| `GET /cart` | Itens (com o produto) e total |
+| `POST /cart/items` | `{ product_id, quantity }` — soma se o produto já estiver no carrinho |
+| `PATCH /cart/items/:id` | `{ quantity }` (1 a 99) |
+| `DELETE /cart/items/:id` / `DELETE /cart` | Remove um item / esvazia |
+| `POST /orders` | Finaliza o carrinho em pedido |
+| `GET /orders` / `GET /orders/:id` | Pedidos com itens e endereço |
+
+O carrinho guarda o preço do momento em que o item entrou; só aceita produto ativo e não
+removido. Para finalizar é preciso ter endereço (`user.address_id`, usado como entrega) e
+todos os produtos disponíveis. Se algum preço mudou, o carrinho é atualizado e a API responde
+409 para o cliente revisar o total antes de finalizar de novo.
+
 ## Scripts
 
 ```bash
