@@ -1,4 +1,11 @@
-import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
+import { Profile } from '../../profiles/entities/profile.entity';
 
 @Entity()
 export class User {
@@ -117,6 +124,18 @@ export class User {
   })
   address_id?: number;
 
+  @Column({
+    name: 'profile_id',
+    type: 'int',
+    nullable: true,
+  })
+  profile_id?: number;
+
+  /** Perfil de acesso: as features ativas dele decidem as rotas liberadas. */
+  @ManyToOne(() => Profile, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'profile_id' })
+  profile?: Profile;
+
   constructor(user?: Partial<User>) {
     this.id = user?.id;
     this.name = user?.name;
@@ -127,5 +146,6 @@ export class User {
     this.password = user?.password;
     this.security_code = user?.security_code;
     this.address_id = user?.address_id;
+    this.profile_id = user?.profile_id;
   }
 }
