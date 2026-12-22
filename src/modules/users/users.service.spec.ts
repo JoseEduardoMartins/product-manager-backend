@@ -3,6 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UsersService } from './users.service';
 import { User } from './entities/user.entity';
+import { Profile } from '../profiles/entities/profile.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateResponse } from '../../common/interfaces/repository-response';
@@ -90,6 +91,7 @@ const updateResponse = new UpdateResponse({
 describe('UsersService', () => {
   let usersService: UsersService;
   let usersRepository: Repository<User>;
+  let profileRepository: { findOne: jest.Mock };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -105,11 +107,16 @@ describe('UsersService', () => {
             update: jest.fn().mockResolvedValue(updateResponse),
           },
         },
+        {
+          provide: getRepositoryToken(Profile),
+          useValue: { findOne: jest.fn().mockResolvedValue({ id: 2 }) },
+        },
       ],
     }).compile();
 
     usersService = module.get<UsersService>(UsersService);
     usersRepository = module.get<Repository<User>>(getRepositoryToken(User));
+    profileRepository = module.get(getRepositoryToken(Profile));
   });
 
   it('should be defined', () => {
@@ -140,7 +147,10 @@ describe('UsersService', () => {
       expect(result).toEqual(findOneResponse);
       expect(typeof result).toEqual('object');
       expect(usersRepository.findOne).toHaveBeenCalledTimes(1);
-      expect(usersRepository.findOne).toHaveBeenCalledWith({ where: { id } });
+      expect(usersRepository.findOne).toHaveBeenCalledWith({
+        where: { id },
+        relations: { profile: true },
+      });
     });
 
     it('should throw an exception', () => {
@@ -167,6 +177,27 @@ describe('UsersService', () => {
       expect(result).toEqual(createdResponse);
       expect(usersRepository.create).toHaveBeenCalledTimes(1);
       expect(usersRepository.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('sem profile_id nasce com o perfil "cliente"', async () => {
+      await usersService.create(body);
+
+      expect(profileRepository.findOne).toHaveBeenCalledWith({
+        select: ['id'],
+        where: { name: 'cliente' },
+      });
+      expect(usersRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ profile_id: 2 }),
+      );
+    });
+
+    it('respeita o profile_id informado (admin criando usuário)', async () => {
+      await usersService.create({ ...body, profile_id: 1 });
+
+      expect(profileRepository.findOne).not.toHaveBeenCalled();
+      expect(usersRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ profile_id: 1 }),
+      );
     });
 
     it('should throw an exception', () => {

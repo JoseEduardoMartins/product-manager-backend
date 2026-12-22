@@ -11,13 +11,14 @@ import { AuthController } from './auth.controller';
 import { User } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
 import { Address } from '../address/entities/address.entity';
+import { Profile } from '../profiles/entities/profile.entity';
 import { AddressService } from '../address/address.service';
 import { MailService } from '../mail/mail.service';
 import { AuthMiddleware } from '../../common/middlewares/auth.middleware';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, Address]),
+    TypeOrmModule.forFeature([User, Address, Profile]),
     JwtModule.registerAsync({
       global: true,
       imports: [ConfigModule],

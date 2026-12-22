@@ -3,6 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { GenericCreateResponse } from '../../common/interfaces/generic-response';
 import { hashPassword } from '../../common/helpers/crypto';
+import { CLIENT_PROFILE } from '../../common/access/profiles';
+import { Profile } from '../profiles/entities/profile.entity';
 import { User } from './entities/user.entity';
 import { ParamsUserDto } from './dto/find-user-dto';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -16,6 +18,8 @@ export class UsersService {
   constructor(
     @InjectRepository(User)
     private userRepository: Repository<User>,
+    @InjectRepository(Profile)
+    private profileRepository: Repository<Profile>,
   ) {}
 
   find(paramsUserDto?: ParamsUserDto): Promise<User[]> {
@@ -32,7 +36,19 @@ export class UsersService {
   }
 
   findOne(id: number): Promise<User> {
-    return this.userRepository.findOne({ where: { id } });
+    return this.userRepository.findOne({
+      where: { id },
+      relations: { profile: true },
+    });
+  }
+
+  /** Perfil de quem se cadastra sozinho (ou é criado sem perfil): "cliente". */
+  private async defaultProfileId(): Promise<number | undefined> {
+    const profile = await this.profileRepository.findOne({
+      select: ['id'],
+      where: { name: CLIENT_PROFILE },
+    });
+    return profile?.id;
   }
 
   /** Usuário com senha e código de confirmação, só para o fluxo de autenticação. */
@@ -48,6 +64,7 @@ export class UsersService {
     const data = {
       ...createUserDto,
       password: await hashPassword(createUserDto.password),
+      profile_id: createUserDto.profile_id ?? (await this.defaultProfileId()),
       is_active: true,
       is_verified: false,
       is_deleted: false,
