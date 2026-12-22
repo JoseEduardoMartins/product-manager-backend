@@ -15,6 +15,7 @@ import { CompaniesModule } from './modules/companies/companies.module';
 import { CountriesModule } from './modules/countries/countries.module';
 import { FeaturesModule } from './modules/features/features.module';
 import { MailModule } from './modules/mail/mail.module';
+import { OrdersModule } from './modules/orders/orders.module';
 import { ProductsModule } from './modules/products/products.module';
 import { ProfilesModule } from './modules/profiles/profiles.module';
 import { SectorsModule } from './modules/sectors/sectors.module';
@@ -55,6 +56,7 @@ import { UniqueConstraint } from './common/decorators/is-unique.validator';
     CountriesModule,
     FeaturesModule,
     MailModule,
+    OrdersModule,
     ProductsModule,
     ProfilesModule,
     SectorsModule,
