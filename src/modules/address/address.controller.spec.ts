@@ -44,7 +44,10 @@ const addressEtityList: Address[] = [
 
 const createResponse = { id: 1 };
 
-const request = { user: { id: 1, email: 'a@b.com' } } as Request;
+const request = { user: { id: 1, email: 'a@b.com', scope: 'own' } } as Request;
+const adminRequest = {
+  user: { id: 9, email: 'admin@b.com', scope: 'all' },
+} as Request;
 
 describe('AddressController', () => {
   let addressController: AddressController;
@@ -105,6 +108,25 @@ describe('AddressController', () => {
       const result = await addressController.find(request);
 
       expect(result.map(({ id }) => id)).toEqual([1, 3]);
+    });
+
+    it('admin lê, altera e remove endereço de outro usuário', async () => {
+      await addressController.findOne(1, adminRequest);
+      await addressController.update(1, { street: 'x' }, adminRequest);
+      await addressController.remove(1, adminRequest);
+
+      expect(addressService.findOne).toHaveBeenCalledWith(1);
+      expect(addressService.update).toHaveBeenCalledWith(1, { street: 'x' });
+      expect(addressService.remove).toHaveBeenCalledWith(1);
+    });
+
+    it('admin vê todos na listagem', async () => {
+      userRepository.find.mockResolvedValue([{ address_id: 2 }]);
+
+      const result = await addressController.find(adminRequest);
+
+      expect(result).toEqual(addressEtityList);
+      expect(userRepository.find).not.toHaveBeenCalled();
     });
   });
 
