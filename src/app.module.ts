@@ -8,6 +8,7 @@ import mailConfig from './config/mail.config';
 
 import { AddressModule } from './modules/address/address.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { CartModule } from './modules/cart/cart.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { CitiesModule } from './modules/cities/cities.module';
 import { CompaniesModule } from './modules/companies/companies.module';
@@ -47,6 +48,7 @@ import { UniqueConstraint } from './common/decorators/is-unique.validator';
     }),
     AddressModule,
     AuthModule,
+    CartModule,
     CategoriesModule,
     CitiesModule,
     CompaniesModule,
