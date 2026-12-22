@@ -58,6 +58,14 @@ const findOneResponse = new User({
 
 const createdResponse = { id: 1 };
 
+/** Como o PermissionsGuard deixa o request: cliente (só a própria conta) e admin. */
+const ownRequest = {
+  user: { id: 1, email: 'teste1@email.com', scope: 'own' },
+} as Request;
+const adminRequest = {
+  user: { id: 9, email: 'admin@email.com', scope: 'all' },
+} as Request;
+
 const updateResponse = new UpdateResponse({
   generatedMaps: [],
   raw: [],
@@ -112,7 +120,7 @@ describe('UsersController', () => {
   describe('findOne', () => {
     it('should return a user entity successfully', async () => {
       const id = 1;
-      const result = await usersController.findOne(id);
+      const result = await usersController.findOne(id, ownRequest);
 
       expect(result).toEqual(findOneResponse);
       expect(typeof result).toEqual('object');
@@ -122,7 +130,19 @@ describe('UsersController', () => {
 
     it('should throw an exception', () => {
       jest.spyOn(usersService, 'findOne').mockRejectedValueOnce(new Error());
-      expect(usersController.findOne(1)).rejects.toThrowError();
+      expect(usersController.findOne(1, ownRequest)).rejects.toThrowError();
+    });
+
+    it('cliente não lê a conta de outro usuário', async () => {
+      await expect(usersController.findOne(2, ownRequest)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(usersService.findOne).not.toHaveBeenCalled();
+    });
+
+    it('admin lê a conta de outro usuário', async () => {
+      await usersController.findOne(2, adminRequest);
+      expect(usersService.findOne).toHaveBeenCalledWith(2);
     });
   });
 
@@ -165,7 +185,7 @@ describe('UsersController', () => {
       address_id: 1,
     };
 
-    const request = { user: { id, email: 'teste1@email.com' } } as Request;
+    const request = ownRequest;
 
     it('should update a user entity successfuly', async () => {
       const result = await usersController.update(id, body, request);
@@ -186,11 +206,23 @@ describe('UsersController', () => {
       );
       expect(usersService.update).not.toHaveBeenCalled();
     });
+
+    it('admin altera outro usuário, inclusive o perfil', async () => {
+      await usersController.update(2, { profile_id: 1 }, adminRequest);
+      expect(usersService.update).toHaveBeenCalledWith(2, { profile_id: 1 });
+    });
+
+    it('cliente não troca o próprio perfil', async () => {
+      await expect(
+        usersController.update(id, { profile_id: 1 }, request),
+      ).rejects.toThrow(ForbiddenException);
+      expect(usersService.update).not.toHaveBeenCalled();
+    });
   });
 
   describe('remove', () => {
     const id = 1;
-    const request = { user: { id, email: 'teste1@email.com' } } as Request;
+    const request = ownRequest;
 
     it('should remove a user entity successfuly', async () => {
       const result = await usersController.remove(id, request);
@@ -203,6 +235,18 @@ describe('UsersController', () => {
     it('should throw an exception', () => {
       jest.spyOn(usersService, 'remove').mockRejectedValueOnce(new Error());
       expect(usersController.remove(id, request)).rejects.toThrowError();
+    });
+
+    it('cliente não remove outro usuário', async () => {
+      await expect(usersController.remove(2, request)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(usersService.remove).not.toHaveBeenCalled();
+    });
+
+    it('admin remove outro usuário', async () => {
+      await usersController.remove(2, adminRequest);
+      expect(usersService.remove).toHaveBeenCalledWith(2);
     });
   });
 });
