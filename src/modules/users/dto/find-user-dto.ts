@@ -46,19 +46,7 @@ export class FiltersUserDto {
   @IsString()
   @Length(0, 300)
   @IsOptional()
-  password?: string;
-
-  @ApiProperty({ required: false })
-  @IsString()
-  @Length(0, 300)
-  @IsOptional()
   photo?: string;
-
-  @ApiProperty({ required: false })
-  @IsString()
-  @Length(0, 6)
-  @IsOptional()
-  security_code?: string;
 
   @ApiProperty({ required: false })
   @IsBoolean()

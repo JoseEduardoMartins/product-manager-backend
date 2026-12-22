@@ -185,7 +185,6 @@ describe('UsersService', () => {
       tax_id: '999.999.999-99',
       email: 'teste1@email.com',
       password: 'teste1',
-      security_code: '123456',
       address_id: 1,
     };
 

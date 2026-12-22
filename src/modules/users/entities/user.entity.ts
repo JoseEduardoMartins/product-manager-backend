@@ -39,6 +39,7 @@ export class User {
     name: 'email',
     type: 'varchar',
     length: 150,
+    unique: true,
   })
   email: string;
 
@@ -46,6 +47,7 @@ export class User {
     name: 'password',
     type: 'varchar',
     length: 300,
+    select: false,
   })
   password: string;
 
@@ -62,6 +64,7 @@ export class User {
     type: 'varchar',
     length: 6,
     nullable: true,
+    select: false,
   })
   security_code?: string;
 

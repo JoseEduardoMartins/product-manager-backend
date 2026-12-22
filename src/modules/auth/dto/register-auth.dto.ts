@@ -10,7 +10,6 @@ import {
 } from 'class-validator';
 import { Unique } from '../../../common/decorators/is-unique.decorator';
 import { formatDate } from '../../../common/helpers/date';
-import { encrypt } from '../../../common/helpers/crypto';
 import { User } from '../../users/entities/user.entity';
 import { CreateAddressDto } from '../../address/dto/create-address.dto';
 
@@ -45,7 +44,6 @@ export class RegisterAuthDto {
 
   @ApiProperty({ required: true })
   @IsString()
-  @Transform(({ value }) => encrypt(value))
   @Length(8, 300)
   password: string;
 
