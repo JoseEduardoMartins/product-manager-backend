@@ -95,6 +95,7 @@ describe('OrdersService', () => {
         expect.objectContaining({
           where: { user_id: userId },
           relations: { items: true, address: true },
+          order: { id: 'DESC', items: { id: 'ASC' } },
         }),
       );
     });

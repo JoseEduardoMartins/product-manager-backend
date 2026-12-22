@@ -29,7 +29,7 @@ export class OrdersService {
     return this.orderRepository.find({
       where: { user_id: userId },
       relations: { items: true, address: true },
-      order: { id: 'DESC' },
+      order: { id: 'DESC', items: { id: 'ASC' } },
     });
   }
 
@@ -37,6 +37,7 @@ export class OrdersService {
     return this.orderRepository.findOne({
       where: { id, user_id: userId },
       relations: { items: true, address: true },
+      order: { items: { id: 'ASC' } },
     });
   }
 
@@ -52,6 +53,7 @@ export class OrdersService {
     const items = await this.cartItemRepository.find({
       where: { user_id: userId },
       relations: { product: true },
+      order: { id: 'ASC' },
     });
     if (!items.length) throw new BadRequestException('Cart is empty');
 
