@@ -1,4 +1,10 @@
-import { Module } from '@nestjs/common';
+import {
+  MiddlewareConsumer,
+  Module,
+  NestModule,
+  RequestMethod,
+} from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthController } from './auth.controller';
@@ -7,20 +13,31 @@ import { UsersService } from '../users/users.service';
 import { Address } from '../address/entities/address.entity';
 import { AddressService } from '../address/address.service';
 import { MailService } from '../mail/mail.service';
-import { jwtConstants } from './constants';
+import { AuthMiddleware } from '../../common/middlewares/auth.middleware';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User]),
-    TypeOrmModule.forFeature([Address]),
-    JwtModule.register({
+    TypeOrmModule.forFeature([User, Address]),
+    JwtModule.registerAsync({
       global: true,
-      secret: jwtConstants.secret,
-      signOptions: { expiresIn: '60s' },
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        secret: configService.get<string>('app.jwtSecret'),
+        signOptions: {
+          expiresIn: configService.get<string>('app.jwtExpiresIn'),
+        },
+      }),
     }),
   ],
   controllers: [AuthController],
   providers: [UsersService, AddressService, MailService],
   exports: [TypeOrmModule],
 })
-export class AuthModule {}
+export class AuthModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer
+      .apply(AuthMiddleware)
+      .forRoutes({ path: 'auth/me', method: RequestMethod.GET });
+  }
+}
