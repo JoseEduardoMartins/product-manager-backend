@@ -129,7 +129,8 @@ export class SeedService {
         name: 'Administrador',
         email,
         password: await hashPassword(password),
-        birthdate: new Date('1990-01-01'),
+        // String 'YYYY-MM-DD' como nos DTOs: um Date viraria 31/12 em UTC-3.
+        birthdate: '1990-01-01' as unknown as Date,
         phone: '-',
         tax_id: '-',
         profile_id: admin.id,
