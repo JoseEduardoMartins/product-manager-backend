@@ -1,4 +1,9 @@
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import {
+  MiddlewareConsumer,
+  Module,
+  NestModule,
+  RequestMethod,
+} from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthMiddleware } from '../../common/middlewares/auth.middleware';
 import { Product } from './entities/product.entity';
@@ -13,6 +18,13 @@ import { ProductsService } from './products.service';
 })
 export class ProductsModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(AuthMiddleware).forRoutes(ProductsController);
+    // Leitura do catálogo é pública (vitrine/cadastro); escrita exige token.
+    consumer
+      .apply(AuthMiddleware)
+      .exclude(
+        { path: 'products', method: RequestMethod.GET },
+        { path: 'products/(.*)', method: RequestMethod.GET },
+      )
+      .forRoutes(ProductsController);
   }
 }

@@ -15,7 +15,9 @@ export class ProductsService {
   ) {}
 
   find(paramsProductDto?: ParamsProductDto): Promise<Product[]> {
-    return this.productRepository.find(paramsProductDto);
+    // A vitrine é pública: produto removido só aparece se pedido explicitamente.
+    const where = { is_deleted: false, ...(paramsProductDto?.where ?? {}) };
+    return this.productRepository.find({ ...paramsProductDto, where });
   }
 
   findOne(id: number): Promise<Product> {

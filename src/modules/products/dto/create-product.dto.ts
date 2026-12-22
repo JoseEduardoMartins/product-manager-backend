@@ -1,5 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsNumber, IsOptional, Length } from 'class-validator';
+import {
+  IsString,
+  IsNumber,
+  IsOptional,
+  IsUrl,
+  Length,
+  Min,
+} from 'class-validator';
 import { Unique } from '../../../common/decorators/is-unique.decorator';
 import { Exist } from '../../../common/decorators/is-exist.decorator';
 import { Product } from '../entities/product.entity';
@@ -24,6 +31,18 @@ export class CreateProductDto {
   @Length(0, 150)
   @IsOptional()
   brand?: string;
+
+  @ApiProperty({ required: false, example: 199.9 })
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @IsOptional()
+  price?: number;
+
+  @ApiProperty({ required: false })
+  @IsUrl()
+  @Length(0, 500)
+  @IsOptional()
+  image_url?: string;
 
   @ApiProperty({ required: false })
   @IsNumber()
