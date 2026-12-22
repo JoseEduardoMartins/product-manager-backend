@@ -11,7 +11,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
-import { generateRandomText } from 'src/common/helpers/string';
+import { generateRandomText } from '../../common/helpers/string';
 import { domainFormatter } from '../../common/helpers/domain-formater';
 import { AddressService } from '../address/address.service';
 import { MailService } from '../mail/mail.service';

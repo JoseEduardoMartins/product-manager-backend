@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { GenericCreateResponse } from 'src/common/interfaces/generic-response';
+import { GenericCreateResponse } from '../../common/interfaces/generic-response';
 import { User } from './entities/user.entity';
 import { ParamsUserDto } from './dto/find-user-dto';
 import { CreateUserDto } from './dto/create-user.dto';

@@ -1,6 +1,6 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AuthMiddleware } from 'src/common/middlewares/auth.middleware';
+import { AuthMiddleware } from '../../common/middlewares/auth.middleware';
 import { State } from './entities/state.entity';
 import { StateController } from './states.controller';
 import { StateService } from './states.service';

@@ -3,6 +3,8 @@ import { JwtService } from '@nestjs/jwt';
 import { AuthController } from './auth.controller';
 import { UsersService } from '../users/users.service';
 import { User } from '../users/entities/user.entity';
+import { MailService } from '../mail/mail.service';
+import { AddressService } from '../address/address.service';
 
 const findResponse = [
   new User({
@@ -31,6 +33,14 @@ describe('AuthController', () => {
           useValue: {
             find: jest.fn().mockResolvedValue(findResponse),
           },
+        },
+        {
+          provide: MailService,
+          useValue: { sendMail: jest.fn().mockResolvedValue(undefined) },
+        },
+        {
+          provide: AddressService,
+          useValue: { create: jest.fn().mockResolvedValue({ id: 1 }) },
         },
         {
           provide: JwtService,
