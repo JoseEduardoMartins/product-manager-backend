@@ -75,6 +75,24 @@ export class User {
   })
   security_code?: string;
 
+  /** Quando o código atual foi enviado: vale por 30 min e limita reenvios. */
+  @Column({
+    name: 'security_code_sent_at',
+    type: 'datetime',
+    nullable: true,
+    select: false,
+  })
+  security_code_sent_at?: Date | null;
+
+  /** Tentativas gastas com o código atual (zera a cada código novo). */
+  @Column({
+    name: 'security_code_attempts',
+    type: 'int',
+    default: 0,
+    select: false,
+  })
+  security_code_attempts?: number;
+
   @Column({
     name: 'is_active',
     type: 'boolean',
@@ -145,6 +163,8 @@ export class User {
     this.email = user?.email;
     this.password = user?.password;
     this.security_code = user?.security_code;
+    this.security_code_sent_at = user?.security_code_sent_at;
+    this.security_code_attempts = user?.security_code_attempts;
     this.address_id = user?.address_id;
     this.profile_id = user?.profile_id;
   }

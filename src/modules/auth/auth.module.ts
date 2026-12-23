@@ -14,6 +14,7 @@ import { Address } from '../address/entities/address.entity';
 import { Profile } from '../profiles/entities/profile.entity';
 import { AddressService } from '../address/address.service';
 import { MailService } from '../mail/mail.service';
+import { SecurityCodeService } from './security-code.service';
 import { AuthMiddleware } from '../../common/middlewares/auth.middleware';
 
 @Module({
@@ -32,7 +33,7 @@ import { AuthMiddleware } from '../../common/middlewares/auth.middleware';
     }),
   ],
   controllers: [AuthController],
-  providers: [UsersService, AddressService, MailService],
+  providers: [UsersService, AddressService, MailService, SecurityCodeService],
   exports: [TypeOrmModule],
 })
 export class AuthModule implements NestModule {

@@ -6,9 +6,9 @@ import * as md5 from 'md5';
 import { AuthController } from './auth.controller';
 import { UsersService } from '../users/users.service';
 import { User } from '../users/entities/user.entity';
-import { MailService } from '../mail/mail.service';
 import { AddressService } from '../address/address.service';
 import { hashPassword } from '../../common/helpers/crypto';
+import { CLEARED_CODE, SecurityCodeService } from './security-code.service';
 
 const buildUser = async (overrides: Partial<User> = {}): Promise<User> =>
   Object.assign(
@@ -26,7 +26,7 @@ const buildUser = async (overrides: Partial<User> = {}): Promise<User> =>
 describe('AuthController', () => {
   let controller: AuthController;
   let usersService: jest.Mocked<UsersService>;
-  let mailService: jest.Mocked<MailService>;
+  let securityCodes: jest.Mocked<SecurityCodeService>;
 
   const request = { get: () => undefined } as unknown as Request;
   const response = {
@@ -48,8 +48,12 @@ describe('AuthController', () => {
           },
         },
         {
-          provide: MailService,
-          useValue: { sendMail: jest.fn().mockResolvedValue(undefined) },
+          provide: SecurityCodeService,
+          useValue: {
+            issue: jest.fn().mockResolvedValue(undefined),
+            verify: jest.fn().mockResolvedValue(true),
+            canResend: jest.fn().mockReturnValue(true),
+          },
         },
         {
           provide: AddressService,
@@ -64,7 +68,7 @@ describe('AuthController', () => {
 
     controller = module.get(AuthController);
     usersService = module.get(UsersService);
-    mailService = module.get(MailService);
+    securityCodes = module.get(SecurityCodeService);
   });
 
   describe('signIn', () => {
@@ -142,9 +146,7 @@ describe('AuthController', () => {
   });
 
   describe('register', () => {
-    it('cria o usuário mesmo se o e-mail falhar', async () => {
-      mailService.sendMail.mockRejectedValueOnce(new Error('smtp down'));
-
+    it('cria o usuário e manda o código de boas-vindas', async () => {
       const result = await controller.register({
         name: 'novo',
         birthdate: new Date('2000-01-01'),
@@ -156,40 +158,168 @@ describe('AuthController', () => {
 
       expect(result).toEqual({ id: 1 });
       expect(usersService.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          email: 'novo@email.com',
-          security_code: expect.stringMatching(/^\d{6}$/),
-        }),
+        expect.objectContaining({ email: 'novo@email.com' }),
+      );
+      expect(securityCodes.issue).toHaveBeenCalledWith(
+        { id: 1, name: 'novo', email: 'novo@email.com' },
+        'welcome',
       );
     });
   });
 
   describe('confirm', () => {
+    const body = { email: 'teste1@email.com', security_code: '123456' };
+
     it('verifica a conta e invalida o código', async () => {
-      usersService.findByEmailWithSecrets.mockResolvedValue(await buildUser());
+      const user = await buildUser({ is_verified: false });
+      usersService.findByEmailWithSecrets.mockResolvedValue(user);
 
-      await controller.confirm({
-        email: 'teste1@email.com',
-        security_code: '123456',
-      });
+      await controller.confirm(body);
 
+      expect(securityCodes.verify).toHaveBeenCalledWith(user, '123456');
       expect(usersService.update).toHaveBeenCalledWith(1, {
         is_verified: true,
-        security_code: null,
+        ...CLEARED_CODE,
       });
     });
 
-    it('recusa código errado ou já usado', async () => {
+    it('recusa código inválido, vencido ou esgotado', async () => {
+      usersService.findByEmailWithSecrets.mockResolvedValue(await buildUser());
+      securityCodes.verify.mockResolvedValueOnce(false);
+
+      await expect(controller.confirm(body)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(usersService.update).not.toHaveBeenCalled();
+    });
+
+    it('recusa e-mail inexistente', async () => {
+      usersService.findByEmailWithSecrets.mockResolvedValue(null);
+
+      await expect(controller.confirm(body)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(securityCodes.verify).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('resendCode', () => {
+    it('conta não confirmada recebe um código novo', async () => {
+      const user = await buildUser({ is_verified: false });
+      usersService.findByEmailWithSecrets.mockResolvedValue(user);
+
+      await controller.resendCode({ email: 'teste1@email.com' });
+
+      expect(securityCodes.issue).toHaveBeenCalledWith(user, 'confirm');
+    });
+
+    it.each([
+      ['inexistente', null],
+      ['já confirmada', { is_verified: true }],
+      ['removida', { is_verified: false, is_deleted: true }],
+    ])('conta %s: responde igual e não envia nada', async (_l, overrides) => {
       usersService.findByEmailWithSecrets.mockResolvedValue(
-        await buildUser({ security_code: null }),
+        overrides && (await buildUser(overrides)),
       );
 
       await expect(
-        controller.confirm({
-          email: 'teste1@email.com',
-          security_code: '123456',
-        }),
-      ).rejects.toThrow(UnauthorizedException);
+        controller.resendCode({ email: 'teste1@email.com' }),
+      ).resolves.toBeUndefined();
+      expect(securityCodes.issue).not.toHaveBeenCalled();
+    });
+
+    it('dentro do intervalo entre envios: não envia', async () => {
+      usersService.findByEmailWithSecrets.mockResolvedValue(
+        await buildUser({ is_verified: false }),
+      );
+      securityCodes.canResend.mockReturnValueOnce(false);
+
+      await controller.resendCode({ email: 'teste1@email.com' });
+
+      expect(securityCodes.issue).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('forgotPassword', () => {
+    it('conta confirmada e ativa recebe o código de redefinição', async () => {
+      const user = await buildUser();
+      usersService.findByEmailWithSecrets.mockResolvedValue(user);
+
+      await controller.forgotPassword({ email: 'teste1@email.com' });
+
+      expect(securityCodes.issue).toHaveBeenCalledWith(user, 'reset');
+    });
+
+    it.each([
+      ['inexistente', null],
+      ['não confirmada', { is_verified: false }],
+      ['inativa', { is_active: false }],
+      ['removida', { is_deleted: true }],
+    ])('conta %s: responde igual e não envia nada', async (_l, overrides) => {
+      usersService.findByEmailWithSecrets.mockResolvedValue(
+        overrides && (await buildUser(overrides)),
+      );
+
+      await expect(
+        controller.forgotPassword({ email: 'teste1@email.com' }),
+      ).resolves.toBeUndefined();
+      expect(securityCodes.issue).not.toHaveBeenCalled();
+    });
+
+    it('dentro do intervalo entre envios: não envia', async () => {
+      usersService.findByEmailWithSecrets.mockResolvedValue(await buildUser());
+      securityCodes.canResend.mockReturnValueOnce(false);
+
+      await controller.forgotPassword({ email: 'teste1@email.com' });
+
+      expect(securityCodes.issue).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('resetPassword', () => {
+    const body = {
+      email: 'teste1@email.com',
+      security_code: '123456',
+      password: 'nova-senha-forte',
+    };
+
+    it('troca a senha e invalida o código', async () => {
+      const user = await buildUser();
+      usersService.findByEmailWithSecrets.mockResolvedValue(user);
+
+      await controller.resetPassword(body);
+
+      expect(securityCodes.verify).toHaveBeenCalledWith(user, '123456');
+      expect(usersService.update).toHaveBeenCalledWith(1, {
+        password: 'nova-senha-forte',
+        ...CLEARED_CODE,
+      });
+    });
+
+    it('código inválido: 401 sem trocar a senha', async () => {
+      usersService.findByEmailWithSecrets.mockResolvedValue(await buildUser());
+      securityCodes.verify.mockResolvedValueOnce(false);
+
+      await expect(controller.resetPassword(body)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(usersService.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['inexistente', null],
+      ['não confirmada (código do cadastro não serve)', { is_verified: false }],
+      ['inativa', { is_active: false }],
+      ['removida', { is_deleted: true }],
+    ])('conta %s: 401 sem conferir o código', async (_l, overrides) => {
+      usersService.findByEmailWithSecrets.mockResolvedValue(
+        overrides && (await buildUser(overrides)),
+      );
+
+      await expect(controller.resetPassword(body)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(securityCodes.verify).not.toHaveBeenCalled();
     });
   });
 
