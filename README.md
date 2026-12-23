@@ -28,6 +28,7 @@ Em produção use `false` e gerencie o schema por migrations.
 | `APP_PORT` | Porta da API (padrão 3000) |
 | `APP_KEY` | Chave antiga do hash md5 — só para migrar senhas no login |
 | `FRONTEND_URL` | Origem(ns) liberadas no CORS, separadas por vírgula |
+| `TRUST_PROXY` | `trust proxy` do Express. Atrás de proxy/load balancer use `1`, senão o limite por IP conta todos como o IP do proxy. Vazio = desligado |
 | `JWT_SECRET` / `JWT_EXPIRES_IN` | Assinatura e validade do token |
 | `DATABASE_*` | Conexão MySQL e `DATABASE_SYNCHRONIZE` |
 | `MAIL_*` | SMTP do e-mail de confirmação de cadastro |
@@ -57,6 +58,18 @@ Em produção use `false` e gerencie o schema por migrations.
 - Código errado, vencido ou esgotado: `401 Invalid email or code`. O código do cadastro não
   serve para trocar a senha (a redefinição exige conta confirmada).
 - Trocar a senha não derruba sessões já abertas: o JWT vale até expirar (`JWT_EXPIRES_IN`).
+
+### Limite de tentativas
+
+- **Por conta:** 5 senhas erradas seguidas bloqueiam o login da conta por **15 minutos**
+  (`429` com `retry_after` e o header `Retry-After`, em segundos). Durante o bloqueio nem a
+  senha certa entra. Login certo zera o contador; redefinir a senha também tira o bloqueio.
+- **Por IP, por minuto, em cada rota:** `login` 10, `register` 5, `confirm` e
+  `reset-password` 10, `resend-code` e `forgot-password` 5 (`429 Too many requests, try again
+  later`). `me` e `logout` ficam de fora. Os números estão em `src/modules/auth/auth-throttle.ts`.
+- A contagem por IP fica na memória do processo: reinicia com a API e, com mais de uma
+  instância, cada uma conta a sua parte (para isso seria preciso um storage compartilhado,
+  como Redis). Atrás de proxy, configure `TRUST_PROXY`.
 
 Leitura do catálogo (`GET` em products, categories, countries, state, cities) é pública.
 
