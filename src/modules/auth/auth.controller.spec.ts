@@ -1,4 +1,9 @@
-import { NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  HttpStatus,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Request, Response } from 'express';
@@ -9,6 +14,11 @@ import { User } from '../users/entities/user.entity';
 import { AddressService } from '../address/address.service';
 import { hashPassword } from '../../common/helpers/crypto';
 import { CLEARED_CODE, SecurityCodeService } from './security-code.service';
+import {
+  CLEARED_LOGIN_LOCK,
+  LOGIN_LOCK_MS,
+  MAX_LOGIN_ATTEMPTS,
+} from './login-lock';
 
 const buildUser = async (overrides: Partial<User> = {}): Promise<User> =>
   Object.assign(
@@ -32,6 +42,7 @@ describe('AuthController', () => {
   const response = {
     cookie: jest.fn(),
     clearCookie: jest.fn(),
+    setHeader: jest.fn(),
   } as unknown as Response;
 
   beforeEach(async () => {
@@ -45,6 +56,7 @@ describe('AuthController', () => {
             findOne: jest.fn(),
             create: jest.fn().mockResolvedValue({ id: 1 }),
             update: jest.fn().mockResolvedValue(undefined),
+            registerFailedLogin: jest.fn().mockResolvedValue(false),
           },
         },
         {
@@ -64,7 +76,11 @@ describe('AuthController', () => {
           useValue: { signAsync: jest.fn().mockResolvedValue('jwt-token') },
         },
       ],
-    }).compile();
+    })
+      // O limite por IP é testado com a API de verdade; aqui só a regra da conta.
+      .overrideGuard(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get(AuthController);
     usersService = module.get(UsersService);
@@ -91,7 +107,7 @@ describe('AuthController', () => {
       expect(usersService.update).not.toHaveBeenCalled();
     });
 
-    it('recusa senha errada', async () => {
+    it('recusa senha errada e conta a tentativa', async () => {
       usersService.findByEmailWithSecrets.mockResolvedValue(await buildUser());
 
       await expect(
@@ -100,6 +116,73 @@ describe('AuthController', () => {
           password: 'errada',
         }),
       ).rejects.toThrow(UnauthorizedException);
+
+      const [[id, max, lockUntil]] =
+        usersService.registerFailedLogin.mock.calls;
+      expect(id).toBe(1);
+      expect(max).toBe(MAX_LOGIN_ATTEMPTS);
+      expect(lockUntil.getTime() - Date.now()).toBeGreaterThan(
+        LOGIN_LOCK_MS - 5000,
+      );
+    });
+
+    it('conta bloqueada: 429 sem nem conferir a senha', async () => {
+      usersService.findByEmailWithSecrets.mockResolvedValue(
+        await buildUser({
+          locked_until: new Date(Date.now() + 10 * 60 * 1000),
+        }),
+      );
+
+      // Mesmo com a senha certa: durante o bloqueio não dá para testar senhas.
+      await expect(
+        controller.signIn(request, response, {
+          email: 'teste1@email.com',
+          password: 'senha-forte',
+        }),
+      ).rejects.toMatchObject({
+        status: HttpStatus.TOO_MANY_REQUESTS,
+        response: {
+          message: ['Too many failed login attempts, try again later'],
+        },
+      });
+      expect(response.setHeader).toHaveBeenCalledWith(
+        'Retry-After',
+        expect.any(Number),
+      );
+      const [[, seconds]] = (response.setHeader as jest.Mock).mock.calls;
+      expect(seconds).toBeGreaterThan(590);
+      expect(seconds).toBeLessThanOrEqual(600);
+      expect(usersService.registerFailedLogin).not.toHaveBeenCalled();
+    });
+
+    it('bloqueio vencido: entra e zera o contador', async () => {
+      usersService.findByEmailWithSecrets.mockResolvedValue(
+        await buildUser({
+          locked_until: new Date(Date.now() - 1000),
+          failed_login_attempts: 0,
+        }),
+      );
+
+      const result = await controller.signIn(request, response, {
+        email: 'teste1@email.com',
+        password: 'senha-forte',
+      });
+
+      expect(result.token).toBe('jwt-token');
+      expect(usersService.update).toHaveBeenCalledWith(1, CLEARED_LOGIN_LOCK);
+    });
+
+    it('login certo depois de erros zera o contador', async () => {
+      usersService.findByEmailWithSecrets.mockResolvedValue(
+        await buildUser({ failed_login_attempts: 3 }),
+      );
+
+      await controller.signIn(request, response, {
+        email: 'teste1@email.com',
+        password: 'senha-forte',
+      });
+
+      expect(usersService.update).toHaveBeenCalledWith(1, CLEARED_LOGIN_LOCK);
     });
 
     it('recusa e-mail inexistente', async () => {
@@ -111,6 +194,7 @@ describe('AuthController', () => {
           password: 'qualquer',
         }),
       ).rejects.toThrow(UnauthorizedException);
+      expect(usersService.registerFailedLogin).not.toHaveBeenCalled();
     });
 
     it('recusa conta não verificada', async () => {
@@ -290,9 +374,11 @@ describe('AuthController', () => {
       await controller.resetPassword(body);
 
       expect(securityCodes.verify).toHaveBeenCalledWith(user, '123456');
+      // Senha nova também desbloqueia a conta.
       expect(usersService.update).toHaveBeenCalledWith(1, {
         password: 'nova-senha-forte',
         ...CLEARED_CODE,
+        ...CLEARED_LOGIN_LOCK,
       });
     });
 
