@@ -39,6 +39,13 @@ export class CartService {
     return { items, total: cartTotal(items) };
   }
 
+  /** Soma das quantidades: o número do ícone do carrinho. */
+  async count(userId: number): Promise<number> {
+    return (
+      (await this.cartItemRepository.sum('quantity', { user_id: userId })) ?? 0
+    );
+  }
+
   /** Coloca o produto no carrinho; se já estiver, soma a quantidade. */
   async add(
     userId: number,

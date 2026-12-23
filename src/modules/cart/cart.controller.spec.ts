@@ -23,6 +23,7 @@ describe('CartController', () => {
             update: jest.fn().mockResolvedValue(undefined),
             remove: jest.fn().mockResolvedValue(undefined),
             clear: jest.fn().mockResolvedValue(undefined),
+            count: jest.fn().mockResolvedValue(3),
           },
         },
       ],
@@ -63,5 +64,10 @@ describe('CartController', () => {
 
   it('qualquer perfil logado usa o próprio (@OwnScope no controller)', () => {
     expect(Reflect.getMetadata(OWN_SCOPE_KEY, CartController)).toBe(true);
+  });
+
+  it('quantidade de itens do carrinho do usuário do token', async () => {
+    expect(await cartController.count(request)).toEqual({ count: 3 });
+    expect(cartService.count).toHaveBeenCalledWith(7);
   });
 });

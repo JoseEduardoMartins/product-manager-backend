@@ -42,6 +42,7 @@ describe('CartService', () => {
     save: jest.Mock;
     update: jest.Mock;
     delete: jest.Mock;
+    sum: jest.Mock;
   };
   let productRepository: { findOne: jest.Mock };
 
@@ -57,6 +58,7 @@ describe('CartService', () => {
             create: jest.fn((data) => new CartItem(data)),
             save: jest.fn().mockResolvedValue(new CartItem({ id: 5 })),
             update: jest.fn().mockResolvedValue({ affected: 1 }),
+            sum: jest.fn().mockResolvedValue(4),
             delete: jest
               .fn()
               .mockResolvedValue(new DeleteResponse({ raw: [], affected: 1 })),
@@ -220,6 +222,20 @@ describe('CartService', () => {
       expect(cartItemRepository.delete).toHaveBeenCalledWith({
         user_id: userId,
       });
+    });
+  });
+
+  describe('count', () => {
+    it('soma as quantidades do carrinho do usuário', async () => {
+      expect(await cartService.count(userId)).toBe(4);
+      expect(cartItemRepository.sum).toHaveBeenCalledWith('quantity', {
+        user_id: userId,
+      });
+    });
+
+    it('carrinho vazio: 0', async () => {
+      cartItemRepository.sum.mockResolvedValueOnce(null);
+      expect(await cartService.count(userId)).toBe(0);
     });
   });
 });
