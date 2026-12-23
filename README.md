@@ -41,6 +41,23 @@ Em produção use `false` e gerencie o schema por migrations.
 4. Rotas protegidas aceitam o token no header `token`, em `Authorization: Bearer` ou no cookie.
 5. `GET /auth/me` devolve o usuário logado; `POST /auth/logout` apaga o cookie.
 
+### Códigos por e-mail (confirmação e senha esquecida)
+
+| Rota | Para quê |
+| --- | --- |
+| `POST /auth/resend-code` | `{ email }` — novo código de confirmação para conta ainda não confirmada |
+| `POST /auth/forgot-password` | `{ email }` — código para redefinir a senha (só conta confirmada e ativa) |
+| `POST /auth/reset-password` | `{ email, security_code, password }` — senha nova (8+ caracteres) |
+
+- As duas primeiras respondem `204` sempre, exista o e-mail ou não, para não revelar quem tem conta.
+- Um código vale **30 minutos** e **5 tentativas** (contadas de forma atômica no banco); depois
+  disso só um código novo resolve. Pedir outro invalida o anterior.
+- Entre um envio e outro para o mesmo e-mail é preciso esperar **60 segundos** (o pedido dentro
+  do intervalo é ignorado, com a mesma resposta `204`).
+- Código errado, vencido ou esgotado: `401 Invalid email or code`. O código do cadastro não
+  serve para trocar a senha (a redefinição exige conta confirmada).
+- Trocar a senha não derruba sessões já abertas: o JWT vale até expirar (`JWT_EXPIRES_IN`).
+
 Leitura do catálogo (`GET` em products, categories, countries, state, cities) é pública.
 
 ## Perfis de acesso
