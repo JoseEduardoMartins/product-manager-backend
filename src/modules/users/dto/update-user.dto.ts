@@ -9,4 +9,6 @@ export class UpdateUserDto extends PartialType(
 export type InternalUpdateUser = UpdateUserDto & {
   is_verified?: boolean;
   security_code?: string | null;
+  security_code_sent_at?: Date | null;
+  security_code_attempts?: number;
 };

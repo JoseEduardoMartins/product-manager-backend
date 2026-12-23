@@ -93,7 +93,16 @@ describe('UsersService', () => {
   let usersRepository: Repository<User>;
   let profileRepository: { findOne: jest.Mock };
 
+  let queryBuilder: Record<string, jest.Mock>;
+
   beforeEach(async () => {
+    queryBuilder = {
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue({ affected: 1 }),
+    };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UsersService,
@@ -105,6 +114,7 @@ describe('UsersService', () => {
             create: jest.fn().mockResolvedValue(createResponse),
             save: jest.fn().mockResolvedValue(saveResponse),
             update: jest.fn().mockResolvedValue(updateResponse),
+            createQueryBuilder: jest.fn(() => queryBuilder),
           },
         },
         {
@@ -247,6 +257,21 @@ describe('UsersService', () => {
 
       jest.spyOn(usersRepository, 'update').mockRejectedValueOnce(new Error());
       expect(usersService.remove(id)).rejects.toThrowError();
+    });
+  });
+
+  describe('consumeCodeAttempt', () => {
+    it('gasta uma tentativa enquanto houver saldo', async () => {
+      expect(await usersService.consumeCodeAttempt(1, 5)).toBe(true);
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+        'security_code_attempts < :max',
+        { max: 5 },
+      );
+    });
+
+    it('sem saldo: false', async () => {
+      queryBuilder.execute.mockResolvedValueOnce({ affected: 0 });
+      expect(await usersService.consumeCodeAttempt(1, 5)).toBe(false);
     });
   });
 });

@@ -55,9 +55,29 @@ export class UsersService {
   findByEmailWithSecrets(email: string): Promise<User | null> {
     return this.userRepository
       .createQueryBuilder('user')
-      .addSelect(['user.password', 'user.security_code'])
+      .addSelect([
+        'user.password',
+        'user.security_code',
+        'user.security_code_sent_at',
+        'user.security_code_attempts',
+      ])
       .where('user.email = :email', { email })
       .getOne();
+  }
+
+  /**
+   * Gasta uma tentativa do código atual, de forma atômica: `false` quando
+   * já não sobra nenhuma (requisições em paralelo não passam do limite).
+   */
+  async consumeCodeAttempt(id: number, max: number): Promise<boolean> {
+    const { affected } = await this.userRepository
+      .createQueryBuilder()
+      .update(User)
+      .set({ security_code_attempts: () => 'security_code_attempts + 1' })
+      .where('id = :id', { id })
+      .andWhere('security_code_attempts < :max', { max })
+      .execute();
+    return affected > 0;
   }
 
   async create(createUserDto: CreateUserDto): Promise<GenericCreateResponse> {
