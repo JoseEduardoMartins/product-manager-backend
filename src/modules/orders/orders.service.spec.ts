@@ -34,7 +34,11 @@ const cartItems = () => [
 
 describe('OrdersService', () => {
   let ordersService: OrdersService;
-  let orderRepository: { find: jest.Mock; findOne: jest.Mock };
+  let orderRepository: {
+    find: jest.Mock;
+    findOne: jest.Mock;
+    update: jest.Mock;
+  };
   let cartItemRepository: { find: jest.Mock; update: jest.Mock };
   let userRepository: { findOne: jest.Mock };
   let manager: { save: jest.Mock; delete: jest.Mock };
@@ -53,6 +57,7 @@ describe('OrdersService', () => {
           useValue: {
             find: jest.fn().mockResolvedValue([]),
             findOne: jest.fn().mockResolvedValue(null),
+            update: jest.fn().mockResolvedValue({ affected: 1 }),
           },
         },
         {
@@ -195,6 +200,55 @@ describe('OrdersService', () => {
         expect.objectContaining({ unit_price: 24.9 }),
       );
       expect(manager.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('cancel', () => {
+    const pending = () =>
+      new Order({ id: 3, user_id: userId, status: OrderStatus.PENDING });
+
+    it('pedido inexistente ou de outro usuário: null (404)', async () => {
+      expect(await ordersService.cancel(userId, 3)).toBeNull();
+      expect(orderRepository.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 3, user_id: userId } }),
+      );
+      expect(orderRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('cancela o pedido pendente do usuário', async () => {
+      orderRepository.findOne.mockResolvedValueOnce(pending());
+
+      await ordersService.cancel(userId, 3);
+
+      expect(orderRepository.update).toHaveBeenCalledWith(
+        { id: 3, user_id: userId, status: OrderStatus.PENDING },
+        { status: OrderStatus.CANCELED, updated_at: expect.any(Date) },
+      );
+    });
+
+    it.each([
+      OrderStatus.PAID,
+      OrderStatus.SHIPPED,
+      OrderStatus.DELIVERED,
+      OrderStatus.CANCELED,
+    ])('pedido %s não pode ser cancelado (409)', async (status) => {
+      orderRepository.findOne.mockResolvedValueOnce(
+        new Order({ id: 3, user_id: userId, status }),
+      );
+
+      await expect(ordersService.cancel(userId, 3)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(orderRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('status mudou entre a leitura e a gravação: 409', async () => {
+      orderRepository.findOne.mockResolvedValueOnce(pending());
+      orderRepository.update.mockResolvedValueOnce({ affected: 0 });
+
+      await expect(ordersService.cancel(userId, 3)).rejects.toThrow(
+        ConflictException,
+      );
     });
   });
 });

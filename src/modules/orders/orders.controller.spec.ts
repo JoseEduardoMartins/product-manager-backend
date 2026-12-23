@@ -23,6 +23,7 @@ describe('OrdersController', () => {
             find: jest.fn().mockResolvedValue([order]),
             findOne: jest.fn().mockResolvedValue(order),
             create: jest.fn().mockResolvedValue({ id: 3 }),
+            cancel: jest.fn().mockResolvedValue(undefined),
           },
         },
       ],
@@ -52,5 +53,18 @@ describe('OrdersController', () => {
 
   it('qualquer perfil logado usa o próprio (@OwnScope no controller)', () => {
     expect(Reflect.getMetadata(OWN_SCOPE_KEY, OrdersController)).toBe(true);
+  });
+
+  it('cancela o pedido do usuário do token', async () => {
+    await ordersController.cancel(3, request);
+    expect(ordersService.cancel).toHaveBeenCalledWith(7, 3);
+  });
+
+  it('cancelar pedido inexistente ou de outro usuário: 404', async () => {
+    ordersService.cancel.mockResolvedValueOnce(null);
+
+    await expect(ordersController.cancel(3, request)).rejects.toThrow(
+      NotFoundException,
+    );
   });
 });

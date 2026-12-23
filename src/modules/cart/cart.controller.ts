@@ -34,6 +34,15 @@ export class CartController {
   }
 
   @ApiOperation({
+    description: 'Quantidade de itens (soma das quantidades) para o ícone.',
+    tags: ['Cart'],
+  })
+  @Get('count')
+  async count(@Req() request: Request) {
+    return { count: await this.cartService.count(request.user.id) };
+  }
+
+  @ApiOperation({
     description: 'Adiciona um produto (soma se já estiver no carrinho).',
     tags: ['Cart'],
   })
