@@ -9,12 +9,14 @@ import mailConfig from './config/mail.config';
 
 import { AddressModule } from './modules/address/address.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { CartModule } from './modules/cart/cart.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { CitiesModule } from './modules/cities/cities.module';
 import { CompaniesModule } from './modules/companies/companies.module';
 import { CountriesModule } from './modules/countries/countries.module';
 import { FeaturesModule } from './modules/features/features.module';
 import { MailModule } from './modules/mail/mail.module';
+import { OrdersModule } from './modules/orders/orders.module';
 import { ProductsModule } from './modules/products/products.module';
 import { ProfilesModule } from './modules/profiles/profiles.module';
 import { SectorsModule } from './modules/sectors/sectors.module';
@@ -50,12 +52,14 @@ import { User } from './modules/users/entities/user.entity';
     }),
     AddressModule,
     AuthModule,
+    CartModule,
     CategoriesModule,
     CitiesModule,
     CompaniesModule,
     CountriesModule,
     FeaturesModule,
     MailModule,
+    OrdersModule,
     ProductsModule,
     ProfilesModule,
     SectorsModule,

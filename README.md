@@ -53,7 +53,7 @@ handler, vazio na raiz), por exemplo `PATCH` + `products` + `:id`.
   do perfil **ativo** do usuário que bata com a rota chamada. Sem ela: `403`
   `{ "permission": "FEATURE_NOT_ALLOWED" }`. Token de conta removida ou desativada: `401`.
 - Rotas públicas (sem o `AuthMiddleware`) não passam pela checagem.
-- Rotas com `@OwnScope()` (`/auth/me`, `/users/:id`, `/address`) aceitam qualquer logado
+- Rotas com `@OwnScope()` (`/auth/me`, `/users/:id`, `/address`, `/cart`, `/orders`) aceitam qualquer logado
   para os **próprios** dados. Quem tem a feature da rota (o admin) mexe nos de qualquer um:
   o guard deixa `req.user.scope` como `'all'` ou `'own'` para o controller decidir.
 - Só quem tem a feature de `PATCH /users/:id` altera o `profile_id` de alguém.
@@ -61,7 +61,7 @@ handler, vazio na raiz), por exemplo `PATCH` + `products` + `:id`.
 | Perfil | O que pode |
 | --- | --- |
 | `admin` | Todas as rotas: catálogo, perfis, features, usuários e endereços de todos |
-| `cliente` | Ler o catálogo (inclusive empresas e setores), a própria conta e os próprios endereços |
+| `cliente` | Ler o catálogo (inclusive empresas e setores), a própria conta, os próprios endereços, o próprio carrinho e os próprios pedidos |
 
 `POST /auth/register` (e `POST /users` sem `profile_id`) cria o usuário como `cliente`.
 O `npm run seed` gera uma feature para cada rota dos controllers e é idempotente: depois de
@@ -72,6 +72,25 @@ Rota nova que o cliente deve usar nos próprios dados (ex.: carrinho) leva `@Own
 (`src/common/access/own-scope.decorator.ts`) e filtra por `req.user.id` quando
 `req.user.scope === 'own'`. Para liberar uma rota inteira a outro perfil, ligue a feature
 dela ao perfil em `PATCH /profiles/:id`.
+
+## Carrinho e pedidos
+
+Rotas protegidas e sempre do usuário logado, admin inclusive (item ou pedido de outro usuário
+responde 404). Levam `@OwnScope()`, então qualquer perfil logado usa o próprio carrinho.
+
+| Rota | Para quê |
+| --- | --- |
+| `GET /cart` | Itens (com o produto) e total |
+| `POST /cart/items` | `{ product_id, quantity }` — soma se o produto já estiver no carrinho |
+| `PATCH /cart/items/:id` | `{ quantity }` (1 a 99) |
+| `DELETE /cart/items/:id` / `DELETE /cart` | Remove um item / esvazia |
+| `POST /orders` | Finaliza o carrinho em pedido |
+| `GET /orders` / `GET /orders/:id` | Pedidos com itens e endereço |
+
+O carrinho guarda o preço do momento em que o item entrou; só aceita produto ativo e não
+removido. Para finalizar é preciso ter endereço (`user.address_id`, usado como entrega) e
+todos os produtos disponíveis. Se algum preço mudou, o carrinho é atualizado e a API responde
+409 para o cliente revisar o total antes de finalizar de novo.
 
 ## Scripts
 
