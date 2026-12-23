@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Request } from 'express';
+import { OWN_SCOPE_KEY } from '../../common/access/own-scope.decorator';
 import { Order } from './entities/order.entity';
 import { OrdersController } from './orders.controller';
 import { OrdersService } from './orders.service';
@@ -47,5 +48,9 @@ describe('OrdersController', () => {
     await expect(ordersController.findOne(3, request)).rejects.toThrow(
       NotFoundException,
     );
+  });
+
+  it('qualquer perfil logado usa o próprio (@OwnScope no controller)', () => {
+    expect(Reflect.getMetadata(OWN_SCOPE_KEY, OrdersController)).toBe(true);
   });
 });

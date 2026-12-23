@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Request } from 'express';
+import { OWN_SCOPE_KEY } from '../../common/access/own-scope.decorator';
 import { CartController } from './cart.controller';
 import { CartService } from './cart.service';
 
@@ -58,5 +59,9 @@ describe('CartController', () => {
     await expect(cartController.remove(1, request)).rejects.toThrow(
       NotFoundException,
     );
+  });
+
+  it('qualquer perfil logado usa o próprio (@OwnScope no controller)', () => {
+    expect(Reflect.getMetadata(OWN_SCOPE_KEY, CartController)).toBe(true);
   });
 });

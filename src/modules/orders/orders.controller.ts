@@ -11,11 +11,13 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
+import { OwnScope } from '../../common/access/own-scope.decorator';
 import { OrdersService } from './orders.service';
 
 /** Pedidos do usuário logado: toda operação é escopada a `req.user.id`. */
 @ApiTags('Orders')
 @ApiSecurity('token')
+@OwnScope()
 @Controller('orders')
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}

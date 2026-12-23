@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
+import { OwnScope } from '../../common/access/own-scope.decorator';
 import { CartService } from './cart.service';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
 import { UpdateCartItemDto } from './dto/update-cart-item.dto';
@@ -21,6 +22,7 @@ import { UpdateCartItemDto } from './dto/update-cart-item.dto';
 /** Carrinho do usuário logado: toda operação é escopada a `req.user.id`. */
 @ApiTags('Cart')
 @ApiSecurity('token')
+@OwnScope()
 @Controller('cart')
 export class CartController {
   constructor(private readonly cartService: CartService) {}
