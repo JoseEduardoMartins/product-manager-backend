@@ -60,6 +60,8 @@ export class UsersService {
         'user.security_code',
         'user.security_code_sent_at',
         'user.security_code_attempts',
+        'user.failed_login_attempts',
+        'user.locked_until',
       ])
       .where('user.email = :email', { email })
       .getOne();
@@ -77,6 +79,34 @@ export class UsersService {
       .where('id = :id', { id })
       .andWhere('security_code_attempts < :max', { max })
       .execute();
+    return affected > 0;
+  }
+
+  /**
+   * Conta uma senha errada; ao chegar em `max` bloqueia até `lockUntil` e zera
+   * o contador. Os dois UPDATEs são atômicos: logins em paralelo não escapam.
+   * Devolve `true` quando esta tentativa bloqueou a conta.
+   */
+  async registerFailedLogin(
+    id: number,
+    max: number,
+    lockUntil: Date,
+  ): Promise<boolean> {
+    await this.userRepository
+      .createQueryBuilder()
+      .update(User)
+      .set({ failed_login_attempts: () => 'failed_login_attempts + 1' })
+      .where('id = :id', { id })
+      .execute();
+
+    const { affected } = await this.userRepository
+      .createQueryBuilder()
+      .update(User)
+      .set({ failed_login_attempts: 0, locked_until: lockUntil })
+      .where('id = :id', { id })
+      .andWhere('failed_login_attempts >= :max', { max })
+      .execute();
+
     return affected > 0;
   }
 

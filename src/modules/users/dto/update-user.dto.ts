@@ -11,4 +11,6 @@ export type InternalUpdateUser = UpdateUserDto & {
   security_code?: string | null;
   security_code_sent_at?: Date | null;
   security_code_attempts?: number;
+  failed_login_attempts?: number;
+  locked_until?: Date | null;
 };

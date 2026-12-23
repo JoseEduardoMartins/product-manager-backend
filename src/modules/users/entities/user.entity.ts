@@ -93,6 +93,24 @@ export class User {
   })
   security_code_attempts?: number;
 
+  /** Senhas erradas seguidas desde o último login certo (ou bloqueio). */
+  @Column({
+    name: 'failed_login_attempts',
+    type: 'int',
+    default: 0,
+    select: false,
+  })
+  failed_login_attempts?: number;
+
+  /** Até quando o login está bloqueado por senhas erradas. */
+  @Column({
+    name: 'locked_until',
+    type: 'datetime',
+    nullable: true,
+    select: false,
+  })
+  locked_until?: Date | null;
+
   @Column({
     name: 'is_active',
     type: 'boolean',
@@ -165,6 +183,8 @@ export class User {
     this.security_code = user?.security_code;
     this.security_code_sent_at = user?.security_code_sent_at;
     this.security_code_attempts = user?.security_code_attempts;
+    this.failed_login_attempts = user?.failed_login_attempts;
+    this.locked_until = user?.locked_until;
     this.address_id = user?.address_id;
     this.profile_id = user?.profile_id;
   }
