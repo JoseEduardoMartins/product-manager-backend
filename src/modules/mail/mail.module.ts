@@ -13,15 +13,14 @@ import { MailService } from './mail.service';
         transport: {
           host: configService.get<string>('mail.host'),
           port: configService.get<number>('mail.port'),
-          ignoreTLS: true,
-          secure: false,
+          secure: configService.get<number>('mail.port') === 465,
           auth: {
             user: configService.get<string>('mail.user'),
             pass: configService.get<string>('mail.password'),
           },
         },
         defaults: {
-          from: 'eduardo.martins.surf@gmail.com',
+          from: configService.get<string>('mail.from'),
         },
         template: {
           dir: process.cwd() + '/src/modules/mail/templates/',

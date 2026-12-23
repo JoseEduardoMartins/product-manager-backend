@@ -1,3 +1,5 @@
+import { ForbiddenException } from '@nestjs/common';
+import { Request } from 'express';
 import { Test, TestingModule } from '@nestjs/testing';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
@@ -160,12 +162,13 @@ describe('UsersController', () => {
       tax_id: '999.999.999-99',
       email: 'teste1@email.com',
       password: 'teste1',
-      security_code: '123456',
       address_id: 1,
     };
 
+    const request = { user: { id, email: 'teste1@email.com' } } as Request;
+
     it('should update a user entity successfuly', async () => {
-      const result = await usersController.update(id, body);
+      const result = await usersController.update(id, body, request);
 
       expect(result).toBeUndefined();
       expect(usersService.update).toHaveBeenCalledTimes(1);
@@ -174,15 +177,23 @@ describe('UsersController', () => {
 
     it('should throw an exception', () => {
       jest.spyOn(usersService, 'update').mockRejectedValueOnce(new Error());
-      expect(usersController.update(id, body)).rejects.toThrowError();
+      expect(usersController.update(id, body, request)).rejects.toThrowError();
+    });
+
+    it('should forbid updating another user', async () => {
+      await expect(usersController.update(2, body, request)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(usersService.update).not.toHaveBeenCalled();
     });
   });
 
   describe('remove', () => {
     const id = 1;
+    const request = { user: { id, email: 'teste1@email.com' } } as Request;
 
     it('should remove a user entity successfuly', async () => {
-      const result = await usersController.remove(id);
+      const result = await usersController.remove(id, request);
 
       expect(result).toBeUndefined();
       expect(usersService.remove).toHaveBeenCalledTimes(1);
@@ -191,7 +202,7 @@ describe('UsersController', () => {
 
     it('should throw an exception', () => {
       jest.spyOn(usersService, 'remove').mockRejectedValueOnce(new Error());
-      expect(usersController.remove(id)).rejects.toThrowError();
+      expect(usersController.remove(id, request)).rejects.toThrowError();
     });
   });
 });

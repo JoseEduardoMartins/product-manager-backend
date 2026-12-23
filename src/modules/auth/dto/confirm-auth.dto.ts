@@ -7,8 +7,8 @@ export class ConfirmAuthDto {
   @Length(0, 150)
   email: string;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ required: true })
   @IsString()
   @Length(6, 6)
-  security_code?: string;
+  security_code: string;
 }

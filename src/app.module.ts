@@ -41,7 +41,7 @@ import { UniqueConstraint } from './common/decorators/is-unique.validator';
           username: configService.get<string>('database.username'),
           password: configService.get<string>('database.userpassword'),
           entities: ['./**/*.entity{ .ts,.js}'],
-          synchronize: true,
+          synchronize: configService.get<boolean>('database.synchronize'),
         }) as TypeOrmModuleOptions,
       inject: [ConfigService],
     }),

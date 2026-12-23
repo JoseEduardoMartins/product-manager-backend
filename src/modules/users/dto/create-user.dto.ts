@@ -11,7 +11,6 @@ import {
 import { Unique } from '../../../common/decorators/is-unique.decorator';
 import { Exist } from '../../../common/decorators/is-exist.decorator';
 import { formatDate } from '../../../common/helpers/date';
-import { encrypt } from '../../../common/helpers/crypto';
 import { User } from '../entities/user.entity';
 import { Address } from '../../../modules/address/entities/address.entity';
 
@@ -46,7 +45,6 @@ export class CreateUserDto {
 
   @ApiProperty({ required: true })
   @IsString()
-  @Transform(({ value }) => encrypt(value))
   @Length(8, 300)
   password: string;
 

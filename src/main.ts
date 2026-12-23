@@ -7,9 +7,13 @@ import { useContainer } from 'class-validator';
 import * as cookieParser from 'cookie-parser';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
-    bodyParser: true,
-    cors: true,
+  const app = await NestFactory.create(AppModule, { bodyParser: true });
+  const config = app.get(ConfigService);
+
+  // Cookie httpOnly do token exige origin explícito + credentials.
+  app.enableCors({
+    origin: config.get<string>('app.frontendUrl').split(','),
+    credentials: true,
   });
 
   app.useGlobalPipes(
@@ -40,7 +44,6 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, options);
   SwaggerModule.setup('api', app, document);
 
-  const config = app.select(AppModule).get(ConfigService);
   await app.listen(config.get<number>('app.port'));
 }
 bootstrap();

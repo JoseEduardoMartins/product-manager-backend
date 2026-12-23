@@ -1,4 +1,8 @@
+import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { Request } from 'express';
+import { User } from '../users/entities/user.entity';
 import { AddressController } from './address.controller';
 import { AddressService } from './address.service';
 import { Address } from './entities/address.entity';
@@ -40,9 +44,12 @@ const addressEtityList: Address[] = [
 
 const createResponse = { id: 1 };
 
+const request = { user: { id: 1, email: 'a@b.com' } } as Request;
+
 describe('AddressController', () => {
   let addressController: AddressController;
   let addressService: AddressService;
+  let userRepository: { findOne: jest.Mock; find: jest.Mock };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -58,11 +65,47 @@ describe('AddressController', () => {
             remove: jest.fn().mockResolvedValue(undefined),
           },
         },
+        {
+          provide: getRepositoryToken(User),
+          useValue: {
+            findOne: jest.fn().mockResolvedValue(null),
+            find: jest.fn().mockResolvedValue([]),
+          },
+        },
       ],
     }).compile();
 
     addressController = module.get<AddressController>(AddressController);
     addressService = module.get<AddressService>(AddressService);
+    userRepository = module.get(getRepositoryToken(User));
+  });
+
+  describe('endereço de outro usuário', () => {
+    beforeEach(() =>
+      userRepository.findOne.mockResolvedValue({ id: 2 } as User),
+    );
+
+    it('404 ao ler, alterar ou remover', async () => {
+      await expect(addressController.findOne(1, request)).rejects.toThrow(
+        NotFoundException,
+      );
+      await expect(
+        addressController.update(1, { street: 'x' }, request),
+      ).rejects.toThrow(NotFoundException);
+      await expect(addressController.remove(1, request)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(addressService.update).not.toHaveBeenCalled();
+      expect(addressService.remove).not.toHaveBeenCalled();
+    });
+
+    it('some da listagem', async () => {
+      userRepository.find.mockResolvedValue([{ address_id: 2 }]);
+
+      const result = await addressController.find(request);
+
+      expect(result.map(({ id }) => id)).toEqual([1, 3]);
+    });
   });
 
   it('should be defined', () => {
@@ -72,7 +115,7 @@ describe('AddressController', () => {
 
   describe('find', () => {
     it('should return a address list entity successfully', async () => {
-      const result = await addressController.find();
+      const result = await addressController.find(request);
 
       expect(result).toEqual(addressEtityList);
       expect(typeof result).toEqual('object');
@@ -81,14 +124,14 @@ describe('AddressController', () => {
 
     it('should throw an exception', () => {
       jest.spyOn(addressService, 'find').mockRejectedValueOnce(new Error());
-      expect(addressController.find()).rejects.toThrowError();
+      expect(addressController.find(request)).rejects.toThrowError();
     });
   });
 
   describe('findOne', () => {
     it('should return a address entity successfully', async () => {
       const id = 1;
-      const result = await addressController.findOne(id);
+      const result = await addressController.findOne(id, request);
 
       expect(result).toEqual(addressEtityList[0]);
       expect(typeof result).toEqual('object');
@@ -98,7 +141,7 @@ describe('AddressController', () => {
 
     it('should throw an exception', () => {
       jest.spyOn(addressService, 'findOne').mockRejectedValueOnce(new Error());
-      expect(addressController.findOne(1)).rejects.toThrowError();
+      expect(addressController.findOne(1, request)).rejects.toThrowError();
     });
   });
 
@@ -141,7 +184,7 @@ describe('AddressController', () => {
     };
 
     it('should update a address entity successfuly', async () => {
-      const result = await addressController.update(id, body);
+      const result = await addressController.update(id, body, request);
 
       expect(result).toBeUndefined();
       expect(addressService.update).toHaveBeenCalledTimes(1);
@@ -150,7 +193,9 @@ describe('AddressController', () => {
 
     it('should throw an exception', () => {
       jest.spyOn(addressService, 'update').mockRejectedValueOnce(new Error());
-      expect(addressController.update(id, body)).rejects.toThrowError();
+      expect(
+        addressController.update(id, body, request),
+      ).rejects.toThrowError();
     });
   });
 
@@ -158,7 +203,7 @@ describe('AddressController', () => {
     const id = 1;
 
     it('should remove a address entity successfuly', async () => {
-      const result = await addressController.remove(id);
+      const result = await addressController.remove(id, request);
 
       expect(result).toBeUndefined();
       expect(addressService.remove).toHaveBeenCalledTimes(1);
@@ -167,7 +212,7 @@ describe('AddressController', () => {
 
     it('should throw an exception', () => {
       jest.spyOn(addressService, 'remove').mockRejectedValueOnce(new Error());
-      expect(addressController.remove(id)).rejects.toThrowError();
+      expect(addressController.remove(id, request)).rejects.toThrowError();
     });
   });
 });

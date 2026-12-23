@@ -1,6 +1,11 @@
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import {
+  MiddlewareConsumer,
+  Module,
+  NestModule,
+  RequestMethod,
+} from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AuthMiddleware } from 'src/common/middlewares/auth.middleware';
+import { AuthMiddleware } from '../../common/middlewares/auth.middleware';
 import { CountriesController } from './countries.controller';
 import { CountriesService } from './countries.service';
 import { Country } from './entities/country.entity';
@@ -13,6 +18,13 @@ import { Country } from './entities/country.entity';
 })
 export class CountriesModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(AuthMiddleware).forRoutes(CountriesController);
+    // Leitura do catálogo é pública (vitrine/cadastro); escrita exige token.
+    consumer
+      .apply(AuthMiddleware)
+      .exclude(
+        { path: 'countries', method: RequestMethod.GET },
+        { path: 'countries/(.*)', method: RequestMethod.GET },
+      )
+      .forRoutes(CountriesController);
   }
 }

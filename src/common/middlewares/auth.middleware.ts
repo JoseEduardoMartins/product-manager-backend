@@ -1,77 +1,47 @@
 import {
   Injectable,
   NestMiddleware,
-  BadRequestException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Request, Response, NextFunction } from 'express';
+
+type TokenPayload = { sub: number; email: string };
+
+const extractToken = (req: Request): string | undefined => {
+  const header = req.headers.token;
+  if (typeof header === 'string' && header) return header;
+
+  const authorization = req.headers.authorization;
+  if (authorization?.startsWith('Bearer ')) return authorization.slice(7);
+
+  return req.cookies?.token;
+};
 
 @Injectable()
 export class AuthMiddleware implements NestMiddleware {
   constructor(private jwtService: JwtService) {}
 
-  // async userAuthentication(token, currentRequest) {
-  //   if (!token) throw new Error('Restricted access');
+  async use(req: Request, _res: Response, next: NextFunction): Promise<void> {
+    const token = extractToken(req);
 
-  //   const decoded = this.jwtService.decode(token);
-  //   if (!Object.keys(decoded).length) throw new Error('Invalid token.');
-
-  //   const paramsUser = {
-  //     selects: ['id', 'password', 'isActive'],
-  //     filters: { email: decoded.email },
-  //   };
-  //   const [user] = await selectUser(paramsUser);
-
-  //   if (!user) throw new Error('Token doesn`t exists.');
-  //   if (!user.isActive) throw new Error('Inactive token.');
-  //   if (user.password !== decoded.password)
-  //     throw new Error('Invalid token data.');
-
-  //   const paramsUserFeatures = {
-  //     selects: ['id', 'name', 'isActive'],
-  //     filters: { ...currentRequest, userId: user.id },
-  //   };
-
-  //   const [userFeature] = await selectUserFeature(paramsUserFeatures);
-
-  //   const hasFeature = Boolean(userFeature);
-  //   const featureIsActive = Boolean(userFeature?.isActive);
-
-  //   if (!hasFeature || !featureIsActive)
-  //     throw new Error('Functionality cannot be accessed.');
-  // }
-
-  async use(req: Request, res: Response, next: NextFunction): Promise<void> {
-    try {
-      const token = req.headers.token || req.cookies.token;
-
-      const {
-        baseUrl,
-        route: { path },
-        method,
-        params,
-      } = req;
-
-      const hasEndBar = Boolean(path.substring(path.length - 1) === '/');
-      const hasParameters = Boolean(Object.keys(params).length);
-      const newRoute = !hasEndBar && !hasParameters ? path + '/' : path;
-
-      console.log({
-        token,
-        baseUrl,
-        route: newRoute,
-        method,
-      });
-
-      const decoded = await this.jwtService.decode(token);
-      if (!Object.keys(decoded).length) throw new Error('Invalid token.');
-
-      next();
-    } catch (error) {
-      throw new BadRequestException({
+    if (!token)
+      throw new UnauthorizedException({
         message: 'Token must be provided for this request',
         token: 'TOKEN_NOT_PROVIDED',
       });
+
+    let payload: TokenPayload;
+    try {
+      payload = await this.jwtService.verifyAsync<TokenPayload>(token);
+    } catch {
+      throw new UnauthorizedException({
+        message: 'Invalid or expired token',
+        token: 'TOKEN_INVALID',
+      });
     }
+
+    req.user = { id: Number(payload.sub), email: payload.email };
+    next();
   }
 }

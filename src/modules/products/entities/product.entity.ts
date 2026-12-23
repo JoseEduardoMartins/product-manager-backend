@@ -32,6 +32,28 @@ export class Product {
   brand?: string;
 
   @Column({
+    name: 'price',
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    default: 0,
+    // mysql2 devolve DECIMAL como string
+    transformer: {
+      to: (value?: number) => value,
+      from: (value?: string | null) => (value == null ? value : Number(value)),
+    },
+  })
+  price: number;
+
+  @Column({
+    name: 'image_url',
+    type: 'varchar',
+    length: 500,
+    nullable: true,
+  })
+  image_url?: string;
+
+  @Column({
     name: 'is_active',
     type: 'boolean',
     default: true,
@@ -83,6 +105,8 @@ export class Product {
     this.name = product?.name;
     this.description = product?.description;
     this.brand = product?.brand;
+    this.price = product?.price;
+    this.image_url = product?.image_url;
     this.is_active = product?.is_active;
     this.is_deleted = product?.is_deleted;
     this.created_at = product?.created_at;

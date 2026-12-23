@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { GenericCreateResponse } from 'src/common/interfaces/generic-response';
+import { GenericCreateResponse } from '../../common/interfaces/generic-response';
 import { Product } from './entities/product.entity';
 import { ParamsProductDto } from './dto/find-product.dto';
 import { CreateProductDto } from './dto/create-product.dto';
@@ -15,7 +15,9 @@ export class ProductsService {
   ) {}
 
   find(paramsProductDto?: ParamsProductDto): Promise<Product[]> {
-    return this.productRepository.find(paramsProductDto);
+    // A vitrine é pública: produto removido só aparece se pedido explicitamente.
+    const where = { is_deleted: false, ...(paramsProductDto?.where ?? {}) };
+    return this.productRepository.find({ ...paramsProductDto, where });
   }
 
   findOne(id: number): Promise<Product> {

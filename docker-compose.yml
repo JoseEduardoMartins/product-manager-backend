@@ -1,0 +1,15 @@
+services:
+  database:
+    image: mysql:8.0
+    container_name: product-manager-database
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: product_manager
+    ports:
+      - '3313:3306'
+    volumes:
+      - product-manager-data:/var/lib/mysql
+
+volumes:
+  product-manager-data:
