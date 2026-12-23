@@ -3,13 +3,16 @@ import {
   Controller,
   Get,
   HttpCode,
+  HttpException,
   HttpStatus,
   NotFoundException,
   Post,
   Req,
   Res,
   UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
+import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 import { JwtService } from '@nestjs/jwt';
 import { ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { CookieOptions, Request, Response } from 'express';
@@ -25,6 +28,14 @@ import { RegisterAuthDto } from './dto/register-auth.dto';
 import { EmailAuthDto } from './dto/email-auth.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { CLEARED_CODE, SecurityCodeService } from './security-code.service';
+import { AUTH_LIMITS, AuthThrottle } from './auth-throttle';
+import {
+  ACCOUNT_LOCKED,
+  CLEARED_LOGIN_LOCK,
+  LOGIN_LOCK_MS,
+  MAX_LOGIN_ATTEMPTS,
+  lockSecondsLeft,
+} from './login-lock';
 
 const INVALID_CREDENTIALS = 'Invalid email or password';
 const INVALID_CODE = 'Invalid email or code';
@@ -38,6 +49,8 @@ const PRIVATE_FIELDS = [
   'security_code',
   'security_code_sent_at',
   'security_code_attempts',
+  'failed_login_attempts',
+  'locked_until',
   'is_deleted',
   'deleted_at',
 ] as const;
@@ -61,6 +74,7 @@ const cookieOptions = (request: Request): CookieOptions => {
 };
 
 @ApiTags('Auth')
+@UseGuards(ThrottlerGuard)
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -71,6 +85,7 @@ export class AuthController {
   ) {}
 
   @ApiOperation({ description: 'Autenticar usuario.', tags: ['Auth'] })
+  @AuthThrottle(AUTH_LIMITS.login)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async signIn(
@@ -82,8 +97,30 @@ export class AuthController {
 
     const user = await this.usersService.findByEmailWithSecrets(email);
 
-    if (!user || !(await verifyPassword(password, user.password)))
+    // Bloqueada: recusa antes de conferir a senha, senão o bloqueio não protege.
+    const secondsLeft = lockSecondsLeft(user?.locked_until);
+    if (secondsLeft) {
+      response.setHeader('Retry-After', secondsLeft);
+      throw new HttpException(
+        {
+          message: [ACCOUNT_LOCKED],
+          error: 'Too Many Requests',
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          retry_after: secondsLeft,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    if (!user || !(await verifyPassword(password, user.password))) {
+      if (user)
+        await this.usersService.registerFailedLogin(
+          user.id,
+          MAX_LOGIN_ATTEMPTS,
+          new Date(Date.now() + LOGIN_LOCK_MS),
+        );
       throw new UnauthorizedException([INVALID_CREDENTIALS]);
+    }
 
     if (user.is_deleted)
       throw new UnauthorizedException(['User is deleted, check your email']);
@@ -95,6 +132,9 @@ export class AuthController {
       throw new UnauthorizedException([
         'User is not verified, check your email',
       ]);
+
+    if (user.failed_login_attempts || user.locked_until)
+      await this.usersService.update(user.id, CLEARED_LOGIN_LOCK);
 
     // Conta criada no formato antigo (md5): migra para bcrypt no primeiro login.
     if (!isBcryptHash(user.password))
@@ -113,6 +153,7 @@ export class AuthController {
   }
 
   @ApiOperation({ description: 'Encerrar a sessão.', tags: ['Auth'] })
+  @SkipThrottle()
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   logout(
@@ -125,6 +166,7 @@ export class AuthController {
   @ApiOperation({ description: 'Usuario autenticado.', tags: ['Auth'] })
   @ApiSecurity('token')
   @OwnScope()
+  @SkipThrottle()
   @Get('me')
   async me(@Req() request: Request) {
     const user = await this.usersService.findOne(request.user.id);
@@ -136,6 +178,7 @@ export class AuthController {
   }
 
   @ApiOperation({ description: 'Registrar usuario.', tags: ['Auth'] })
+  @AuthThrottle(AUTH_LIMITS.register)
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
   async register(@Body() registerAuthDto: RegisterAuthDto) {
@@ -159,6 +202,7 @@ export class AuthController {
   }
 
   @ApiOperation({ description: 'Confirmar email de usuario.', tags: ['Auth'] })
+  @AuthThrottle(AUTH_LIMITS.code)
   @Post('confirm')
   @HttpCode(HttpStatus.NO_CONTENT)
   async confirm(@Body() confirmAuthDto: ConfirmAuthDto) {
@@ -180,6 +224,7 @@ export class AuthController {
       'Reenvia o código de confirmação. Responde 204 mesmo se o e-mail não existir.',
     tags: ['Auth'],
   })
+  @AuthThrottle(AUTH_LIMITS.send)
   @Post('resend-code')
   @HttpCode(HttpStatus.NO_CONTENT)
   async resendCode(@Body() { email }: EmailAuthDto) {
@@ -202,6 +247,7 @@ export class AuthController {
       'Envia o código para redefinir a senha. Responde 204 mesmo se o e-mail não existir.',
     tags: ['Auth'],
   })
+  @AuthThrottle(AUTH_LIMITS.send)
   @Post('forgot-password')
   @HttpCode(HttpStatus.NO_CONTENT)
   async forgotPassword(@Body() { email }: EmailAuthDto) {
@@ -217,6 +263,7 @@ export class AuthController {
     description: 'Define uma senha nova com o código recebido por e-mail.',
     tags: ['Auth'],
   })
+  @AuthThrottle(AUTH_LIMITS.code)
   @Post('reset-password')
   @HttpCode(HttpStatus.NO_CONTENT)
   async resetPassword(@Body() resetPasswordDto: ResetPasswordDto) {
@@ -231,6 +278,11 @@ export class AuthController {
     )
       throw new UnauthorizedException(INVALID_CODE);
 
-    await this.usersService.update(user.id, { password, ...CLEARED_CODE });
+    // Senha nova também tira o bloqueio de login (o dono provou quem é).
+    await this.usersService.update(user.id, {
+      password,
+      ...CLEARED_CODE,
+      ...CLEARED_LOGIN_LOCK,
+    });
   }
 }

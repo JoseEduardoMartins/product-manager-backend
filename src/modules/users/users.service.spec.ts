@@ -274,4 +274,35 @@ describe('UsersService', () => {
       expect(await usersService.consumeCodeAttempt(1, 5)).toBe(false);
     });
   });
+
+  describe('registerFailedLogin', () => {
+    const until = new Date('2026-12-22T12:15:00Z');
+
+    it('soma a tentativa e só bloqueia ao chegar no limite', async () => {
+      queryBuilder.execute
+        .mockResolvedValueOnce({ affected: 1 })
+        .mockResolvedValueOnce({ affected: 0 });
+
+      expect(await usersService.registerFailedLogin(1, 5, until)).toBe(false);
+      expect(queryBuilder.set).toHaveBeenNthCalledWith(1, {
+        failed_login_attempts: expect.any(Function),
+      });
+      expect(queryBuilder.set).toHaveBeenNthCalledWith(2, {
+        failed_login_attempts: 0,
+        locked_until: until,
+      });
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+        'failed_login_attempts >= :max',
+        { max: 5 },
+      );
+    });
+
+    it('chegou no limite: bloqueia e zera o contador', async () => {
+      queryBuilder.execute
+        .mockResolvedValueOnce({ affected: 1 })
+        .mockResolvedValueOnce({ affected: 1 });
+
+      expect(await usersService.registerFailedLogin(1, 5, until)).toBe(true);
+    });
+  });
 });

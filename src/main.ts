@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
@@ -7,8 +8,15 @@ import { useContainer } from 'class-validator';
 import * as cookieParser from 'cookie-parser';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bodyParser: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: true,
+  });
   const config = app.get(ConfigService);
+
+  // Atrás de proxy o IP do cliente vem no X-Forwarded-For: sem isto o limite
+  // por IP do login contaria todo mundo como o IP do proxy.
+  const trustProxy = config.get('app.trustProxy');
+  if (trustProxy !== false) app.set('trust proxy', trustProxy);
 
   // Cookie httpOnly do token exige origin explícito + credentials.
   app.enableCors({

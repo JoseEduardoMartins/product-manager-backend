@@ -15,11 +15,13 @@ import { Profile } from '../profiles/entities/profile.entity';
 import { AddressService } from '../address/address.service';
 import { MailService } from '../mail/mail.service';
 import { SecurityCodeService } from './security-code.service';
+import { AuthThrottlerModule } from './auth-throttle';
 import { AuthMiddleware } from '../../common/middlewares/auth.middleware';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([User, Address, Profile]),
+    AuthThrottlerModule,
     JwtModule.registerAsync({
       global: true,
       imports: [ConfigModule],
