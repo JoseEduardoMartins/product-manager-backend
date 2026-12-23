@@ -38,11 +38,23 @@ export class ProfilesService {
   }
 
   async update(id: number, updateProfileDto: UpdateProfileDto): Promise<void> {
-    const response = await this.profileRepository.update(
-      { id },
-      updateProfileDto,
-    );
-    if (response?.affected === 0) return null;
+    const { features, ...fields } = updateProfileDto;
+
+    if (!features) {
+      const response = await this.profileRepository.update({ id }, fields);
+      if (response?.affected === 0) return null;
+      return;
+    }
+
+    // ManyToMany não passa por `update`: carrega o perfil e troca a lista de features.
+    const profile = await this.profileRepository.preload({
+      id,
+      ...fields,
+      features: features.map(({ id: featureId }) => ({ id: featureId })),
+    } as Profile);
+    if (!profile) return null;
+
+    await this.profileRepository.save(profile);
   }
 
   async remove(id: number): Promise<void> {

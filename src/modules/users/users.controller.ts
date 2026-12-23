@@ -17,15 +17,17 @@ import {
 import { Request } from 'express';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { getParams } from '../../common/helpers/params';
+import { canManageOthers } from '../../common/access/access';
+import { OwnScope } from '../../common/access/own-scope.decorator';
 import { UsersService } from './users.service';
 import { FindUserDto } from './dto/find-user-dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 
-/** Sem perfis de acesso ainda: cada usuário só altera/remove a própria conta. */
-const assertSelf = (request: Request, id: number) => {
-  if (request.user?.id !== id)
-    throw new ForbiddenException('Você só pode alterar a sua própria conta');
+/** Quem tem a feature da rota (admin) mexe em qualquer conta; os demais só na própria. */
+const assertCanManage = (request: Request, id: number) => {
+  if (!canManageOthers(request) && request.user?.id !== id)
+    throw new ForbiddenException('Você só pode acessar a sua própria conta');
 };
 
 @ApiTags('User')
@@ -47,8 +49,13 @@ export class UsersController {
     description: 'Listagem de usuario utilizando id.',
     tags: ['User'],
   })
+  @OwnScope()
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
+  async findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() request: Request,
+  ) {
+    assertCanManage(request, id);
     return this.usersService.findOne(id);
   }
 
@@ -66,6 +73,7 @@ export class UsersController {
     description: 'Atualização de usuario',
     tags: ['User'],
   })
+  @OwnScope()
   @Patch(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async update(
@@ -73,7 +81,11 @@ export class UsersController {
     @Body() updateUserDto: UpdateUserDto,
     @Req() request: Request,
   ) {
-    assertSelf(request, id);
+    assertCanManage(request, id);
+
+    // Trocar o próprio perfil seria escalar privilégio.
+    if (updateUserDto.profile_id !== undefined && !canManageOthers(request))
+      throw new ForbiddenException('Só um administrador altera o perfil');
 
     const response = await this.usersService.update(id, updateUserDto);
 
@@ -85,10 +97,11 @@ export class UsersController {
     description: 'Deleção de usuario',
     tags: ['User'],
   })
+  @OwnScope()
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@Param('id', ParseIntPipe) id: number, @Req() request: Request) {
-    assertSelf(request, id);
+    assertCanManage(request, id);
 
     const response = await this.usersService.remove(id);
 

@@ -19,6 +19,7 @@ import { domainFormatter } from '../../common/helpers/domain-formater';
 import { isBcryptHash, verifyPassword } from '../../common/helpers/crypto';
 import { AddressService } from '../address/address.service';
 import { MailService } from '../mail/mail.service';
+import { OwnScope } from '../../common/access/own-scope.decorator';
 import { UsersService } from '../users/users.service';
 import { User } from '../users/entities/user.entity';
 import { ConfirmAuthDto } from './dto/confirm-auth.dto';
@@ -110,6 +111,7 @@ export class AuthController {
 
   @ApiOperation({ description: 'Usuario autenticado.', tags: ['Auth'] })
   @ApiSecurity('token')
+  @OwnScope()
   @Get('me')
   async me(@Req() request: Request) {
     const user = await this.usersService.findOne(request.user.id);

@@ -66,6 +66,7 @@ describe('ProfilesService', () => {
             create: jest.fn().mockResolvedValue(createResponse),
             save: jest.fn().mockResolvedValue(saveResponse),
             update: jest.fn().mockResolvedValue(updateResponse),
+            preload: jest.fn(async (entity) => entity),
             delete: jest.fn().mockResolvedValue(deleteResponse),
           },
         },
@@ -159,6 +160,30 @@ describe('ProfilesService', () => {
         .spyOn(profileRepository, 'update')
         .mockRejectedValueOnce(new Error());
       expect(profileService.update(id, body)).rejects.toThrowError();
+    });
+
+    it('troca as features do perfil (antes dava 500 no update)', async () => {
+      const result = await profileService.update(id, {
+        name: 'vendedor',
+        features: [{ id: 3 }, { id: 5 }] as UpdateProfileDto['features'],
+      });
+
+      expect(result).toBeUndefined();
+      expect(profileRepository.update).not.toHaveBeenCalled();
+      expect(profileRepository.save).toHaveBeenCalledWith({
+        id,
+        name: 'vendedor',
+        features: [{ id: 3 }, { id: 5 }],
+      });
+    });
+
+    it('perfil inexistente ao trocar features devolve null (404)', async () => {
+      jest.spyOn(profileRepository, 'preload').mockResolvedValueOnce(undefined);
+
+      const result = await profileService.update(99, { features: [] });
+
+      expect(result).toBeNull();
+      expect(profileRepository.save).not.toHaveBeenCalled();
     });
   });
 

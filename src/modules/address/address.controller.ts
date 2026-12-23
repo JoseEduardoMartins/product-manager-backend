@@ -20,6 +20,8 @@ import { IsNull, Not, Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity';
 import { ApiTags, ApiSecurity, ApiOperation } from '@nestjs/swagger';
 import { getParams } from '../../common/helpers/params';
+import { canManageOthers } from '../../common/access/access';
+import { OwnScope } from '../../common/access/own-scope.decorator';
 import { AddressService } from './address.service';
 import { FindAddressDto } from './dto/find-address.dto';
 import { CreateAddressDto } from './dto/create-address.dto';
@@ -27,6 +29,7 @@ import { UpdateAddressDto } from './dto/update-address.dto';
 
 @ApiTags('Address')
 @ApiSecurity('token')
+@OwnScope()
 @Controller('address')
 export class AddressController {
   constructor(
@@ -36,10 +39,12 @@ export class AddressController {
   ) {}
 
   /**
-   * Endereço de outro usuário é dado pessoal: responde 404 como se não existisse.
-   * Endereços sem dono (ex.: de empresas) seguem acessíveis até existirem perfis de acesso.
+   * Endereço de outro usuário é dado pessoal: sem a feature da rota (admin),
+   * responde 404 como se não existisse. Endereços sem dono (ex.: de empresas) seguem acessíveis.
    */
   private async assertNotOthersAddress(request: Request, id: number) {
+    if (canManageOthers(request)) return;
+
     const owner = await this.userRepository.findOne({
       select: ['id'],
       where: { address_id: id },
@@ -56,6 +61,8 @@ export class AddressController {
   @Get()
   async find(@Req() request: Request, @Query() query?: FindAddressDto) {
     const params = getParams(query);
+    if (canManageOthers(request)) return this.addressService.find(params);
+
     const [addresses, others] = await Promise.all([
       this.addressService.find(params),
       this.userRepository.find({

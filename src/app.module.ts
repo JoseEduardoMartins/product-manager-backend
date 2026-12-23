@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule, TypeOrmModuleOptions } from '@nestjs/typeorm';
 
@@ -22,6 +23,8 @@ import { UsersModule } from './modules/users/users.module';
 
 import { ExistConstraint } from './common/decorators/is-exist.validator';
 import { UniqueConstraint } from './common/decorators/is-unique.validator';
+import { PermissionsGuard } from './common/access/permissions.guard';
+import { User } from './modules/users/entities/user.entity';
 
 @Module({
   imports: [
@@ -58,8 +61,14 @@ import { UniqueConstraint } from './common/decorators/is-unique.validator';
     SectorsModule,
     StatesModule,
     UsersModule,
+    TypeOrmModule.forFeature([User]),
   ],
   controllers: [],
-  providers: [UniqueConstraint, ExistConstraint],
+  providers: [
+    UniqueConstraint,
+    ExistConstraint,
+    // Depois do AuthMiddleware: exige a feature do perfil em toda rota autenticada.
+    { provide: APP_GUARD, useClass: PermissionsGuard },
+  ],
 })
 export class AppModule {}

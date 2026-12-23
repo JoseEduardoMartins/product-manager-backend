@@ -10,8 +10,13 @@ nvm use                      # Node 16 (.nvmrc)
 npm install
 cp .env.example .env         # ajuste segredos se quiser
 docker compose up -d         # MySQL 8 em localhost:3313
+npm run seed                 # features, perfis admin/cliente e o usuário admin
 npm run start:dev            # API em http://localhost:3000
 ```
+
+O seed cria o admin `admin@productmanager.com` / `admin12345` (troque com
+`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`). Ele compila o projeto e usa as tabelas do
+`DATABASE_SYNCHRONIZE`, então rode-o com o banco no ar.
 
 Com `DATABASE_SYNCHRONIZE=true` o TypeORM cria as tabelas a partir das entidades.
 Em produção use `false` e gerencie o schema por migrations.
@@ -26,6 +31,7 @@ Em produção use `false` e gerencie o schema por migrations.
 | `JWT_SECRET` / `JWT_EXPIRES_IN` | Assinatura e validade do token |
 | `DATABASE_*` | Conexão MySQL e `DATABASE_SYNCHRONIZE` |
 | `MAIL_*` | SMTP do e-mail de confirmação de cadastro |
+| `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | Usuário admin criado pelo `npm run seed` |
 
 ## Autenticação
 
@@ -37,10 +43,41 @@ Em produção use `false` e gerencie o schema por migrations.
 
 Leitura do catálogo (`GET` em products, categories, countries, state, cities) é pública.
 
+## Perfis de acesso
+
+Cada usuário tem um perfil (`user.profile_id`) e cada perfil, uma lista de features. Uma
+feature é uma rota: `method` + `baseurl` (caminho do controller) + `route` (caminho do
+handler, vazio na raiz), por exemplo `PATCH` + `products` + `:id`.
+
+- Em toda rota autenticada o `PermissionsGuard` (guard global) procura uma feature **ativa**
+  do perfil **ativo** do usuário que bata com a rota chamada. Sem ela: `403`
+  `{ "permission": "FEATURE_NOT_ALLOWED" }`. Token de conta removida ou desativada: `401`.
+- Rotas públicas (sem o `AuthMiddleware`) não passam pela checagem.
+- Rotas com `@OwnScope()` (`/auth/me`, `/users/:id`, `/address`) aceitam qualquer logado
+  para os **próprios** dados. Quem tem a feature da rota (o admin) mexe nos de qualquer um:
+  o guard deixa `req.user.scope` como `'all'` ou `'own'` para o controller decidir.
+- Só quem tem a feature de `PATCH /users/:id` altera o `profile_id` de alguém.
+
+| Perfil | O que pode |
+| --- | --- |
+| `admin` | Todas as rotas: catálogo, perfis, features, usuários e endereços de todos |
+| `cliente` | Ler o catálogo (inclusive empresas e setores), a própria conta e os próprios endereços |
+
+`POST /auth/register` (e `POST /users` sem `profile_id`) cria o usuário como `cliente`.
+O `npm run seed` gera uma feature para cada rota dos controllers e é idempotente: depois de
+criar rotas novas, rode-o de novo para dar ao admin as features novas (ele só acrescenta,
+nunca remove o que foi ligado à mão). Usuários sem perfil viram `cliente`.
+
+Rota nova que o cliente deve usar nos próprios dados (ex.: carrinho) leva `@OwnScope()`
+(`src/common/access/own-scope.decorator.ts`) e filtra por `req.user.id` quando
+`req.user.scope === 'own'`. Para liberar uma rota inteira a outro perfil, ligue a feature
+dela ao perfil em `PATCH /profiles/:id`.
+
 ## Scripts
 
 ```bash
 npm test          # testes unitários
+npm run seed      # features/perfis/admin (idempotente)
 npm run lint
 npm run build
 ```

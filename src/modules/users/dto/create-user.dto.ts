@@ -13,6 +13,7 @@ import { Exist } from '../../../common/decorators/is-exist.decorator';
 import { formatDate } from '../../../common/helpers/date';
 import { User } from '../entities/user.entity';
 import { Address } from '../../../modules/address/entities/address.entity';
+import { Profile } from '../../../modules/profiles/entities/profile.entity';
 
 export class CreateUserDto {
   @ApiProperty({ required: true })
@@ -65,4 +66,13 @@ export class CreateUserDto {
   @Exist(Address, 'id')
   @IsOptional()
   address_id?: number;
+
+  @ApiProperty({
+    required: false,
+    description: 'Perfil de acesso; sem ele o usuário nasce como "cliente".',
+  })
+  @IsNumber()
+  @Exist(Profile, 'id')
+  @IsOptional()
+  profile_id?: number;
 }
