@@ -81,11 +81,13 @@ responde 404). Levam `@OwnScope()`, então qualquer perfil logado usa o próprio
 | Rota | Para quê |
 | --- | --- |
 | `GET /cart` | Itens (com o produto) e total |
+| `GET /cart/count` | `{ count }`: soma das quantidades, para o ícone do carrinho |
 | `POST /cart/items` | `{ product_id, quantity }` — soma se o produto já estiver no carrinho |
 | `PATCH /cart/items/:id` | `{ quantity }` (1 a 99) |
 | `DELETE /cart/items/:id` / `DELETE /cart` | Remove um item / esvazia |
 | `POST /orders` | Finaliza o carrinho em pedido |
 | `GET /orders` / `GET /orders/:id` | Pedidos com itens e endereço |
+| `PATCH /orders/:id/cancel` | Cancela o pedido enquanto está `pending` (409 nos demais status) |
 
 O carrinho guarda o preço do momento em que o item entrou; só aceita produto ativo e não
 removido. Para finalizar é preciso ter endereço (`user.address_id`, usado como entrega) e
