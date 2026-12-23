@@ -41,6 +41,29 @@ export class OrdersService {
     });
   }
 
+  /**
+   * Cancela o pedido do usuário enquanto ainda está aguardando pagamento.
+   * `null` quando o pedido não existe ou é de outro usuário (404).
+   */
+  async cancel(userId: number, id: number): Promise<void> {
+    const order = await this.orderRepository.findOne({
+      select: ['id', 'status'],
+      where: { id, user_id: userId },
+    });
+    if (!order) return null;
+
+    if (order.status !== OrderStatus.PENDING)
+      throw new ConflictException('Only pending orders can be canceled');
+
+    // O status vai no WHERE: se mudou desde a leitura, nada é gravado.
+    const { affected } = await this.orderRepository.update(
+      { id, user_id: userId, status: OrderStatus.PENDING },
+      { status: OrderStatus.CANCELED, updated_at: new Date() },
+    );
+    if (!affected)
+      throw new ConflictException('Only pending orders can be canceled');
+  }
+
   /** Finaliza o carrinho do usuário: cria o pedido e esvazia o carrinho. */
   async create(userId: number): Promise<GenericCreateResponse> {
     const user = await this.userRepository.findOne({
