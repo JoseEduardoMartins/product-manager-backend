@@ -10,6 +10,7 @@ import mailConfig from './config/mail.config';
 import { AddressModule } from './modules/address/address.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CartModule } from './modules/cart/cart.module';
+import { FavoritesModule } from './modules/favorites/favorites.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { CitiesModule } from './modules/cities/cities.module';
 import { CompaniesModule } from './modules/companies/companies.module';
@@ -53,6 +54,7 @@ import { User } from './modules/users/entities/user.entity';
     AddressModule,
     AuthModule,
     CartModule,
+    FavoritesModule,
     CategoriesModule,
     CitiesModule,
     CompaniesModule,
