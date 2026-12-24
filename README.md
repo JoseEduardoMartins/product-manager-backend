@@ -57,7 +57,23 @@ Em produção use `false` e gerencie o schema por migrations.
   do intervalo é ignorado, com a mesma resposta `204`).
 - Código errado, vencido ou esgotado: `401 Invalid email or code`. O código do cadastro não
   serve para trocar a senha (a redefinição exige conta confirmada).
-- Trocar a senha não derruba sessões já abertas: o JWT vale até expirar (`JWT_EXPIRES_IN`).
+
+### Sessões abertas
+
+| Rota | Para quê |
+| --- | --- |
+| `POST /auth/change-password` | Logado. `{ current_password, password }` — troca a própria senha e devolve `{ token }` novo (o cookie também é trocado) |
+| `POST /auth/logout-all` | Logado. Encerra a sessão em todos os aparelhos, inclusive neste (`204`) |
+
+- O token leva a versão das sessões da conta (`ver`, coluna `token_version`). Trocar ou redefinir
+  a senha e o `logout-all` sobem essa versão, e todo token anterior passa a receber
+  `401 TOKEN_REVOKED`. Token emitido antes dessa mudança conta como versão 0, então continua
+  valendo até a primeira troca de senha.
+- Senha atual errada responde `400 Current password is incorrect` (e não `401`, para não deslogar
+  quem está na tela). Senha nova igual à atual: `400`.
+- O próprio usuário não troca a senha por `PATCH /users/:id` (`400`, porque ali não se pede a
+  senha atual). Quem tem a feature da rota (admin) ainda pode definir a senha de outra conta, e
+  isso também derruba as sessões dela.
 
 ### Limite de tentativas
 
@@ -65,8 +81,8 @@ Em produção use `false` e gerencie o schema por migrations.
   (`429` com `retry_after` e o header `Retry-After`, em segundos). Durante o bloqueio nem a
   senha certa entra. Login certo zera o contador; redefinir a senha também tira o bloqueio.
 - **Por IP, por minuto, em cada rota:** `login` 10, `register` 5, `confirm` e
-  `reset-password` 10, `resend-code` e `forgot-password` 5 (`429 Too many requests, try again
-  later`). `me` e `logout` ficam de fora. Os números estão em `src/modules/auth/auth-throttle.ts`.
+  `reset-password` e `change-password` 10, `resend-code` e `forgot-password` 5 (`429 Too many
+  requests, try again later`). `me`, `logout` e `logout-all` ficam de fora. Os números estão em `src/modules/auth/auth-throttle.ts`.
 - A contagem por IP fica na memória do processo: reinicia com a API e, com mais de uma
   instância, cada uma conta a sua parte (para isso seria preciso um storage compartilhado,
   como Redis). Atrás de proxy, configure `TRUST_PROXY`.
