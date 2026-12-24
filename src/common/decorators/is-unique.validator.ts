@@ -5,6 +5,7 @@ import {
 } from 'class-validator';
 import { Injectable } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
+import { editedRecordId } from '../context/request-context';
 
 @ValidatorConstraint({ name: 'Unique', async: true })
 @Injectable()
@@ -18,7 +19,9 @@ export class UniqueConstraint implements ValidatorConstraintInterface {
       where: { [property]: value },
     });
 
-    return !found;
+    // Na edição, o valor atual do próprio registro não é conflito
+    // (salvar sem mudar o nome não pode dar "já está em uso").
+    return !found || found.id === editedRecordId();
   }
 
   defaultMessage(args: ValidationArguments) {
