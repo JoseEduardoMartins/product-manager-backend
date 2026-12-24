@@ -124,6 +124,17 @@ removido. Para finalizar é preciso ter endereço (`user.address_id`, usado como
 todos os produtos disponíveis. Se algum preço mudou, o carrinho é atualizado e a API responde
 409 para o cliente revisar o total antes de finalizar de novo.
 
+## Favoritos
+
+Rotas protegidas e sempre do usuário logado (`@OwnScope()`, qualquer perfil).
+
+| Rota | Para quê |
+| --- | --- |
+| `GET /favorites` | Favoritos com o produto, mais recentes primeiro (inclui os que ficaram indisponíveis) |
+| `GET /favorites/ids` | `{ product_ids }` — para marcar o coração na vitrine |
+| `POST /favorites` | `{ product_id }` — só produto ativo; favoritar de novo não duplica |
+| `DELETE /favorites/:productId` | Tira dos favoritos (404 se não era favorito) |
+
 ## Scripts
 
 ```bash
