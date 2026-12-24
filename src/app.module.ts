@@ -4,6 +4,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule, TypeOrmModuleOptions } from '@nestjs/typeorm';
 
 import appConfig from './config/app.config';
+import { buildDataSourceOptions } from './database/data-source';
 import databaseConfig from './config/database.config';
 import mailConfig from './config/mail.config';
 
@@ -39,16 +40,9 @@ import { User } from './modules/users/entities/user.entity';
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) =>
-        ({
-          type: configService.get<string>('database.type'),
-          host: configService.get<string>('database.host'),
-          port: configService.get<number>('database.port'),
-          database: configService.get<string>('database.name'),
-          username: configService.get<string>('database.username'),
-          password: configService.get<string>('database.userpassword'),
-          entities: ['./**/*.entity{ .ts,.js}'],
-          synchronize: configService.get<boolean>('database.synchronize'),
-        }) as TypeOrmModuleOptions,
+        buildDataSourceOptions(
+          configService.get('database'),
+        ) as TypeOrmModuleOptions,
       inject: [ConfigService],
     }),
     AddressModule,
