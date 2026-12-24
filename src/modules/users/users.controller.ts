@@ -12,6 +12,7 @@ import {
   HttpException,
   ParseIntPipe,
   ForbiddenException,
+  BadRequestException,
   Req,
 } from '@nestjs/common';
 import { Request } from 'express';
@@ -82,6 +83,12 @@ export class UsersController {
     @Req() request: Request,
   ) {
     assertCanManage(request, id);
+
+    // A própria senha muda em /auth/change-password, que pede a senha atual.
+    if (updateUserDto.password !== undefined && !canManageOthers(request))
+      throw new BadRequestException(
+        'Use /auth/change-password para trocar a sua senha',
+      );
 
     // Trocar o próprio perfil seria escalar privilégio.
     if (updateUserDto.profile_id !== undefined && !canManageOthers(request))
