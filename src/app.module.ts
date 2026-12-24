@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule, TypeOrmModuleOptions } from '@nestjs/typeorm';
 
 import appConfig from './config/app.config';
 import { buildDataSourceOptions } from './database/data-source';
+import { RequestContextInterceptor } from './common/context/request-context';
 import databaseConfig from './config/database.config';
 import mailConfig from './config/mail.config';
 
@@ -69,6 +70,7 @@ import { User } from './modules/users/entities/user.entity';
     ExistConstraint,
     // Depois do AuthMiddleware: exige a feature do perfil em toda rota autenticada.
     { provide: APP_GUARD, useClass: PermissionsGuard },
+    { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },
   ],
 })
 export class AppModule {}
