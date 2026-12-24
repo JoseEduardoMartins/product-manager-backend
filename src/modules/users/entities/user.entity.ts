@@ -111,6 +111,18 @@ export class User {
   })
   locked_until?: Date | null;
 
+  /**
+   * Versão das sessões: vai no token e sobe ao trocar a senha ou sair de todos
+   * os aparelhos. Token com versão antiga deixa de valer.
+   */
+  @Column({
+    name: 'token_version',
+    type: 'int',
+    default: 0,
+    select: false,
+  })
+  token_version?: number;
+
   @Column({
     name: 'is_active',
     type: 'boolean',
@@ -185,6 +197,7 @@ export class User {
     this.security_code_attempts = user?.security_code_attempts;
     this.failed_login_attempts = user?.failed_login_attempts;
     this.locked_until = user?.locked_until;
+    this.token_version = user?.token_version;
     this.address_id = user?.address_id;
     this.profile_id = user?.profile_id;
   }

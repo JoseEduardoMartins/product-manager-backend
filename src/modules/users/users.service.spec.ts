@@ -240,6 +240,33 @@ describe('UsersService', () => {
       jest.spyOn(usersRepository, 'update').mockRejectedValueOnce(new Error());
       expect(usersService.update(id, body)).rejects.toThrowError();
     });
+
+    it('senha nova sobe a versão das sessões (derruba os tokens)', async () => {
+      await usersService.update(id, { password: 'nova-senha-1' });
+
+      const data = (usersRepository.update as jest.Mock).mock.calls[0][1];
+      expect(typeof data.token_version).toBe('function');
+      expect(data.token_version()).toBe('token_version + 1');
+      expect(data.password).not.toBe('nova-senha-1');
+    });
+
+    it('rehash da mesma senha (keepSessions) não derruba', async () => {
+      await usersService.update(
+        id,
+        { password: 'nova-senha-1' },
+        { keepSessions: true },
+      );
+
+      const data = (usersRepository.update as jest.Mock).mock.calls[0][1];
+      expect(data).not.toHaveProperty('token_version');
+    });
+
+    it('sem senha no corpo, as sessões ficam', async () => {
+      await usersService.update(id, { name: 'outro' });
+
+      const data = (usersRepository.update as jest.Mock).mock.calls[0][1];
+      expect(data).not.toHaveProperty('token_version');
+    });
   });
 
   describe('remove', () => {

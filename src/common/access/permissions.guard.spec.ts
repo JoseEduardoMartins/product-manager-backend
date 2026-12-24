@@ -77,7 +77,8 @@ const contextFor = (
   }) as unknown as ExecutionContext;
 
 describe('PermissionsGuard', () => {
-  let userRepository: { findOne: jest.Mock };
+  let getOne: jest.Mock;
+  let userRepository: { createQueryBuilder: jest.Mock };
   let guard: PermissionsGuard;
 
   const admin = {
@@ -93,9 +94,12 @@ describe('PermissionsGuard', () => {
     controller: object,
     handler: object,
     user: User | null,
+    tokenVersion = 0,
   ) => {
-    userRepository.findOne.mockResolvedValue(user);
-    const request = { user: { id: 1, email: 'a@b.com' } } as Request;
+    getOne.mockResolvedValue(user);
+    const request = {
+      user: { id: 1, email: 'a@b.com', tokenVersion },
+    } as Request;
     const allowed = await guard.canActivate(
       contextFor(controller, handler, request),
     );
@@ -103,7 +107,14 @@ describe('PermissionsGuard', () => {
   };
 
   beforeEach(() => {
-    userRepository = { findOne: jest.fn() };
+    getOne = jest.fn();
+    const query = {
+      leftJoinAndSelect: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getOne,
+    };
+    userRepository = { createQueryBuilder: jest.fn(() => query) };
     guard = new PermissionsGuard(
       new Reflector(),
       userRepository as unknown as Repository<User>,
@@ -120,7 +131,7 @@ describe('PermissionsGuard', () => {
     );
 
     expect(allowed).toBe(true);
-    expect(userRepository.findOne).not.toHaveBeenCalled();
+    expect(userRepository.createQueryBuilder).not.toHaveBeenCalled();
   });
 
   it('permite quando o perfil tem a feature ativa da rota (método + caminho)', async () => {
@@ -240,5 +251,29 @@ describe('PermissionsGuard', () => {
       expect(asAdmin.request.user.scope).toBe('all');
       expect(asClient.request.user.scope).toBe('own');
     });
+  });
+
+  it('401 TOKEN_REVOKED quando a versão do token ficou para trás', async () => {
+    await expect(
+      run(
+        ProductsTestController,
+        ProductsTestController.prototype.update,
+        buildUser(admin, { token_version: 2 }),
+        1,
+      ),
+    ).rejects.toMatchObject({
+      response: { token: 'TOKEN_REVOKED' },
+    });
+  });
+
+  it('token antigo sem versão vale enquanto a conta não trocou a senha', async () => {
+    const { allowed } = await run(
+      ProductsTestController,
+      ProductsTestController.prototype.update,
+      buildUser(admin, { token_version: 0 }),
+      undefined,
+    );
+
+    expect(allowed).toBe(true);
   });
 });

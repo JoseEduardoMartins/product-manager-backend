@@ -6,7 +6,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Request, Response, NextFunction } from 'express';
 
-type TokenPayload = { sub: number; email: string };
+type TokenPayload = { sub: number; email: string; ver?: number };
 
 const extractToken = (req: Request): string | undefined => {
   const header = req.headers.token;
@@ -41,7 +41,11 @@ export class AuthMiddleware implements NestMiddleware {
       });
     }
 
-    req.user = { id: Number(payload.sub), email: payload.email };
+    req.user = {
+      id: Number(payload.sub),
+      email: payload.email,
+      tokenVersion: Number(payload.ver ?? 0),
+    };
     next();
   }
 }
