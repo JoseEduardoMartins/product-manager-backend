@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   HttpStatus,
   NotFoundException,
   UnauthorizedException,
@@ -53,6 +54,9 @@ describe('AuthController', () => {
           provide: UsersService,
           useValue: {
             findByEmailWithSecrets: jest.fn(),
+            findByIdWithSecrets: jest.fn(),
+            tokenVersionOf: jest.fn().mockResolvedValue(4),
+            revokeSessions: jest.fn().mockResolvedValue(undefined),
             findOne: jest.fn(),
             create: jest.fn().mockResolvedValue({ id: 1 }),
             update: jest.fn().mockResolvedValue(undefined),
@@ -105,6 +109,26 @@ describe('AuthController', () => {
         expect.objectContaining({ httpOnly: true }),
       );
       expect(usersService.update).not.toHaveBeenCalled();
+    });
+
+    it('grava no token a versão das sessões da conta', async () => {
+      usersService.findByEmailWithSecrets.mockResolvedValue(
+        await buildUser({ token_version: 3 }),
+      );
+      const jwt = (controller as unknown as { jwtService: JwtService })
+        .jwtService;
+
+      const result = await controller.signIn(request, response, {
+        email: 'teste1@email.com',
+        password: 'senha-forte',
+      });
+
+      expect(jwt.signAsync).toHaveBeenCalledWith({
+        sub: 1,
+        email: 'teste1@email.com',
+        ver: 3,
+      });
+      expect(result.user).not.toHaveProperty('token_version');
     });
 
     it('recusa senha errada e conta a tentativa', async () => {
@@ -223,9 +247,12 @@ describe('AuthController', () => {
         password: 'senha-antiga',
       });
 
-      expect(usersService.update).toHaveBeenCalledWith(1, {
-        password: 'senha-antiga',
-      });
+      // Mesma senha, só outro hash: não derruba as outras sessões.
+      expect(usersService.update).toHaveBeenCalledWith(
+        1,
+        { password: 'senha-antiga' },
+        { keepSessions: true },
+      );
     });
   });
 
@@ -429,6 +456,98 @@ describe('AuthController', () => {
       await expect(
         controller.me({ user: { id: 1, email: 'x' } } as Request),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('changePassword', () => {
+    const logged = {
+      ...request,
+      get: () => undefined,
+      user: { id: 1, email: 'teste1@email.com' },
+    } as unknown as Request;
+
+    it('troca a senha, derruba as outras sessões e devolve token novo', async () => {
+      usersService.findByIdWithSecrets.mockResolvedValue(await buildUser());
+      const jwt = (controller as unknown as { jwtService: JwtService })
+        .jwtService;
+
+      const result = await controller.changePassword(logged, response, {
+        current_password: 'senha-forte',
+        password: 'senha-nova-123',
+      });
+
+      expect(usersService.update).toHaveBeenCalledWith(1, {
+        password: 'senha-nova-123',
+        ...CLEARED_LOGIN_LOCK,
+      });
+      expect(jwt.signAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ sub: 1, ver: 4 }),
+      );
+      expect(result).toEqual({ token: 'jwt-token' });
+      expect(response.cookie).toHaveBeenCalledWith(
+        'token',
+        'jwt-token',
+        expect.anything(),
+      );
+    });
+
+    it('senha atual errada: 400 (não desloga) e não troca', async () => {
+      usersService.findByIdWithSecrets.mockResolvedValue(await buildUser());
+
+      await expect(
+        controller.changePassword(logged, response, {
+          current_password: 'errada',
+          password: 'senha-nova-123',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(usersService.update).not.toHaveBeenCalled();
+    });
+
+    it('senha nova igual à atual: 400', async () => {
+      usersService.findByIdWithSecrets.mockResolvedValue(await buildUser());
+
+      await expect(
+        controller.changePassword(logged, response, {
+          current_password: 'senha-forte',
+          password: 'senha-forte',
+        }),
+      ).rejects.toMatchObject({
+        response: {
+          message: ['New password must be different from the current one'],
+        },
+      });
+      expect(usersService.update).not.toHaveBeenCalled();
+    });
+
+    it('conta removida: 404', async () => {
+      usersService.findByIdWithSecrets.mockResolvedValue(
+        await buildUser({ is_deleted: true }),
+      );
+
+      await expect(
+        controller.changePassword(logged, response, {
+          current_password: 'senha-forte',
+          password: 'senha-nova-123',
+        }),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('logoutAll', () => {
+    it('sobe a versão das sessões e apaga o cookie', async () => {
+      await controller.logoutAll(
+        {
+          get: () => undefined,
+          user: { id: 1, email: 'x' },
+        } as unknown as Request,
+        response,
+      );
+
+      expect(usersService.revokeSessions).toHaveBeenCalledWith(1);
+      expect(response.clearCookie).toHaveBeenCalledWith(
+        'token',
+        expect.anything(),
+      );
     });
   });
 });

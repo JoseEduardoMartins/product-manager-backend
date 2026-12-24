@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -27,6 +28,7 @@ import { LoginAuthDto } from './dto/login-auth.dto';
 import { RegisterAuthDto } from './dto/register-auth.dto';
 import { EmailAuthDto } from './dto/email-auth.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { CLEARED_CODE, SecurityCodeService } from './security-code.service';
 import { AUTH_LIMITS, AuthThrottle } from './auth-throttle';
 import {
@@ -39,6 +41,8 @@ import {
 
 const INVALID_CREDENTIALS = 'Invalid email or password';
 const INVALID_CODE = 'Invalid email or code';
+const CURRENT_PASSWORD_INVALID = 'Current password is incorrect';
+const SAME_PASSWORD = 'New password must be different from the current one';
 
 const canSignIn = (user?: User | null): boolean =>
   !!user && user.is_verified && user.is_active && !user.is_deleted;
@@ -51,6 +55,7 @@ const PRIVATE_FIELDS = [
   'security_code_attempts',
   'failed_login_attempts',
   'locked_until',
+  'token_version',
   'is_deleted',
   'deleted_at',
 ] as const;
@@ -137,19 +142,32 @@ export class AuthController {
       await this.usersService.update(user.id, CLEARED_LOGIN_LOCK);
 
     // Conta criada no formato antigo (md5): migra para bcrypt no primeiro login.
+    // É a mesma senha, então as outras sessões continuam valendo.
     if (!isBcryptHash(user.password))
-      await this.usersService.update(user.id, {
-        password: password,
-      });
+      await this.usersService.update(
+        user.id,
+        { password: password },
+        { keepSessions: true },
+      );
 
+    const token = await this.startSession(request, response, user);
+
+    return { token, user: toPublicUser(user) };
+  }
+
+  /** Assina o token com a versão das sessões da conta e grava o cookie. */
+  private async startSession(
+    request: Request,
+    response: Response,
+    user: Pick<User, 'id' | 'email' | 'token_version'>,
+  ): Promise<string> {
     const token = await this.jwtService.signAsync({
       sub: user.id,
       email: user.email,
+      ver: user.token_version ?? 0,
     });
-
     response.cookie('token', token, cookieOptions(request));
-
-    return { token, user: toPublicUser(user) };
+    return token;
   }
 
   @ApiOperation({ description: 'Encerrar a sessão.', tags: ['Auth'] })
@@ -284,5 +302,61 @@ export class AuthController {
       ...CLEARED_CODE,
       ...CLEARED_LOGIN_LOCK,
     });
+  }
+
+  @ApiOperation({
+    description:
+      'Troca a senha de quem está logado. Derruba as outras sessões e devolve um token novo.',
+    tags: ['Auth'],
+  })
+  @ApiSecurity('token')
+  @OwnScope()
+  @AuthThrottle(AUTH_LIMITS.code)
+  @Post('change-password')
+  @HttpCode(HttpStatus.OK)
+  async changePassword(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+    @Body() { current_password, password }: ChangePasswordDto,
+  ) {
+    const user = await this.usersService.findByIdWithSecrets(request.user.id);
+
+    if (!canSignIn(user)) throw new NotFoundException('User not found');
+
+    // 400 e não 401: senha atual errada não deve deslogar quem está na tela.
+    if (!(await verifyPassword(current_password, user.password)))
+      throw new BadRequestException([CURRENT_PASSWORD_INVALID]);
+
+    if (await verifyPassword(password, user.password))
+      throw new BadRequestException([SAME_PASSWORD]);
+
+    await this.usersService.update(user.id, {
+      password,
+      ...CLEARED_LOGIN_LOCK,
+    });
+
+    const token = await this.startSession(request, response, {
+      ...user,
+      token_version: await this.usersService.tokenVersionOf(user.id),
+    });
+
+    return { token };
+  }
+
+  @ApiOperation({
+    description: 'Encerra a sessão em todos os aparelhos, inclusive neste.',
+    tags: ['Auth'],
+  })
+  @ApiSecurity('token')
+  @OwnScope()
+  @SkipThrottle()
+  @Post('logout-all')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async logoutAll(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    await this.usersService.revokeSessions(request.user.id);
+    response.clearCookie('token', cookieOptions(request));
   }
 }

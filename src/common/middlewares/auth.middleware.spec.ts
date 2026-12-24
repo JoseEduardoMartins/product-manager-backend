@@ -16,7 +16,21 @@ describe('AuthMiddleware', () => {
     await middleware.use(req, res, next);
 
     expect(next).toHaveBeenCalled();
-    expect(req.user).toEqual({ id: 5, email: 'a@b.com' });
+    // Token emitido antes da versão das sessões existir conta como 0.
+    expect(req.user).toEqual({ id: 5, email: 'a@b.com', tokenVersion: 0 });
+  });
+
+  it('lê a versão das sessões (ver) do token', async () => {
+    const token = await jwtService.signAsync({
+      sub: 5,
+      email: 'a@b.com',
+      ver: 3,
+    });
+    const req = { headers: { token }, cookies: {} } as unknown as Request;
+
+    await middleware.use(req, res, jest.fn());
+
+    expect(req.user).toMatchObject({ id: 5, tokenVersion: 3 });
   });
 
   it('aceita Bearer e cookie', async () => {

@@ -42,6 +42,10 @@ export class AuthModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer
       .apply(AuthMiddleware)
-      .forRoutes({ path: 'auth/me', method: RequestMethod.GET });
+      .forRoutes(
+        { path: 'auth/me', method: RequestMethod.GET },
+        { path: 'auth/change-password', method: RequestMethod.POST },
+        { path: 'auth/logout-all', method: RequestMethod.POST },
+      );
   }
 }

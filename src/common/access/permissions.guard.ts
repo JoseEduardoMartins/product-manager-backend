@@ -29,16 +29,26 @@ export class PermissionsGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<Request>();
     if (!request.user) return true;
 
-    const user = await this.userRepository.findOne({
-      where: { id: request.user.id },
-      relations: { profile: { features: true } },
-    });
+    const user = await this.userRepository
+      .createQueryBuilder('user')
+      .leftJoinAndSelect('user.profile', 'profile')
+      .leftJoinAndSelect('profile.features', 'feature')
+      .addSelect('user.token_version')
+      .where('user.id = :id', { id: request.user.id })
+      .getOne();
 
     // Token ainda válido de conta removida/desativada não entra mais.
     if (!user || user.is_deleted || !user.is_active)
       throw new UnauthorizedException({
         message: 'User not found or inactive',
         token: 'USER_INACTIVE',
+      });
+
+    // Senha trocada ou "sair de todos os aparelhos": tokens anteriores caem.
+    if ((user.token_version ?? 0) !== (request.user.tokenVersion ?? 0))
+      throw new UnauthorizedException({
+        message: 'Session revoked, sign in again',
+        token: 'TOKEN_REVOKED',
       });
 
     const route = routeKeyOf(context.getClass(), context.getHandler());

@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { GenericCreateResponse } from '../../common/interfaces/generic-response';
 import { hashPassword } from '../../common/helpers/crypto';
 import { CLIENT_PROFILE } from '../../common/access/profiles';
@@ -11,7 +11,18 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { InternalUpdateUser } from './dto/update-user.dto';
 
 /** Colunas que nunca saem pela listagem, mesmo se pedidas no `select`. */
-const SECRET_COLUMNS = ['password', 'security_code'];
+/** Colunas que não podem repetir entre contas. */
+const UNIQUE_COLUMNS = ['phone', 'tax_id', 'email'] as const;
+
+const SECRET_COLUMNS = [
+  'password',
+  'security_code',
+  'security_code_sent_at',
+  'security_code_attempts',
+  'failed_login_attempts',
+  'locked_until',
+  'token_version',
+];
 
 @Injectable()
 export class UsersService {
@@ -53,6 +64,15 @@ export class UsersService {
 
   /** Usuário com senha e código de confirmação, só para o fluxo de autenticação. */
   findByEmailWithSecrets(email: string): Promise<User | null> {
+    return this.withSecrets().where('user.email = :email', { email }).getOne();
+  }
+
+  /** Igual ao de cima, pelo id (ex.: troca de senha de quem está logado). */
+  findByIdWithSecrets(id: number): Promise<User | null> {
+    return this.withSecrets().where('user.id = :id', { id }).getOne();
+  }
+
+  private withSecrets() {
     return this.userRepository
       .createQueryBuilder('user')
       .addSelect([
@@ -62,9 +82,8 @@ export class UsersService {
         'user.security_code_attempts',
         'user.failed_login_attempts',
         'user.locked_until',
-      ])
-      .where('user.email = :email', { email })
-      .getOne();
+        'user.token_version',
+      ]);
   }
 
   /**
@@ -127,17 +146,60 @@ export class UsersService {
     return { id: response.id };
   }
 
-  async update(id: number, updateUserDto: InternalUpdateUser): Promise<void> {
+  /**
+   * Senha nova derruba as sessões abertas (sobe `token_version`). Só o rehash
+   * da mesma senha (md5 → bcrypt no login) passa `keepSessions`.
+   */
+  async update(
+    id: number,
+    updateUserDto: InternalUpdateUser,
+    { keepSessions = false } = {},
+  ): Promise<void> {
+    await this.assertUniqueForOthers(id, updateUserDto);
+
     const data = {
       ...updateUserDto,
       ...(updateUserDto.password && {
         password: await hashPassword(updateUserDto.password),
+        ...(!keepSessions && { token_version: () => 'token_version + 1' }),
       }),
       updated_at: new Date(),
     };
 
     const response = await this.userRepository.update({ id }, data);
     if (response?.affected === 0) return null;
+  }
+
+  /** Telefone/CPF/e-mail já usado por OUTRA conta: 400 (o próprio não conta). */
+  private async assertUniqueForOthers(
+    id: number,
+    data: InternalUpdateUser,
+  ): Promise<void> {
+    for (const column of UNIQUE_COLUMNS) {
+      const value = data[column];
+      if (value === undefined || value === null) continue;
+
+      const taken = await this.userRepository.findOne({
+        select: ['id'],
+        where: { [column]: value, id: Not(id) },
+      });
+      if (taken) throw new BadRequestException([`${value} já está em uso.`]);
+    }
+  }
+
+  /** Derruba todas as sessões abertas da conta ("sair de todos os aparelhos"). */
+  async revokeSessions(id: number): Promise<void> {
+    await this.userRepository.increment({ id }, 'token_version', 1);
+  }
+
+  /** Versão atual das sessões, para assinar um token novo. */
+  async tokenVersionOf(id: number): Promise<number> {
+    const user = await this.userRepository
+      .createQueryBuilder('user')
+      .select(['user.id', 'user.token_version'])
+      .where('user.id = :id', { id })
+      .getOne();
+    return user?.token_version ?? 0;
   }
 
   async remove(id: number): Promise<void> {

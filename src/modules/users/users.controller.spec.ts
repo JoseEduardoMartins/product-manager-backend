@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Request } from 'express';
 import { Test, TestingModule } from '@nestjs/testing';
 import { UsersController } from './users.controller';
@@ -181,11 +181,28 @@ describe('UsersController', () => {
       phone: '48 9 9999 9999',
       tax_id: '999.999.999-99',
       email: 'teste1@email.com',
-      password: 'teste1',
       address_id: 1,
     };
 
     const request = ownRequest;
+
+    it('a própria senha não muda por aqui (precisa da senha atual)', async () => {
+      await expect(
+        usersController.update(id, { password: 'nova-senha-1' }, request),
+      ).rejects.toThrow(BadRequestException);
+      expect(usersService.update).not.toHaveBeenCalled();
+    });
+
+    it('admin pode definir a senha de outro usuário', async () => {
+      await usersController.update(
+        2,
+        { password: 'nova-senha-1' },
+        adminRequest,
+      );
+      expect(usersService.update).toHaveBeenCalledWith(2, {
+        password: 'nova-senha-1',
+      });
+    });
 
     it('should update a user entity successfuly', async () => {
       const result = await usersController.update(id, body, request);

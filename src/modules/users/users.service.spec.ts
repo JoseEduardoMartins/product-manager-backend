@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { UsersService } from './users.service';
 import { User } from './entities/user.entity';
 import { Profile } from '../profiles/entities/profile.entity';
@@ -219,6 +219,38 @@ describe('UsersService', () => {
   describe('update', () => {
     const id = 1;
 
+    // Por padrão ninguém mais usa o telefone/CPF/e-mail do corpo.
+    beforeEach(() => {
+      jest.spyOn(usersRepository, 'findOne').mockResolvedValue(null);
+    });
+
+    it('telefone/CPF/e-mail do próprio usuário não é conflito', async () => {
+      await usersService.update(id, { phone: '48 9 9999 9999' });
+
+      expect(usersRepository.findOne).toHaveBeenCalledWith({
+        select: ['id'],
+        where: { phone: '48 9 9999 9999', id: Not(id) },
+      });
+      expect(usersRepository.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('valor de outra conta: 400 e não salva', async () => {
+      jest
+        .spyOn(usersRepository, 'findOne')
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(new User({ id: 2 }));
+
+      await expect(
+        usersService.update(id, {
+          phone: '48 9 9999 9999',
+          tax_id: '999.999.999-99',
+        }),
+      ).rejects.toMatchObject({
+        response: { message: ['999.999.999-99 já está em uso.'] },
+      });
+      expect(usersRepository.update).not.toHaveBeenCalled();
+    });
+
     const body: UpdateUserDto = {
       name: 'test-1',
       birthdate: new Date('2000-03-30'),
@@ -239,6 +271,33 @@ describe('UsersService', () => {
     it('should throw an exception', () => {
       jest.spyOn(usersRepository, 'update').mockRejectedValueOnce(new Error());
       expect(usersService.update(id, body)).rejects.toThrowError();
+    });
+
+    it('senha nova sobe a versão das sessões (derruba os tokens)', async () => {
+      await usersService.update(id, { password: 'nova-senha-1' });
+
+      const data = (usersRepository.update as jest.Mock).mock.calls[0][1];
+      expect(typeof data.token_version).toBe('function');
+      expect(data.token_version()).toBe('token_version + 1');
+      expect(data.password).not.toBe('nova-senha-1');
+    });
+
+    it('rehash da mesma senha (keepSessions) não derruba', async () => {
+      await usersService.update(
+        id,
+        { password: 'nova-senha-1' },
+        { keepSessions: true },
+      );
+
+      const data = (usersRepository.update as jest.Mock).mock.calls[0][1];
+      expect(data).not.toHaveProperty('token_version');
+    });
+
+    it('sem senha no corpo, as sessões ficam', async () => {
+      await usersService.update(id, { name: 'outro' });
+
+      const data = (usersRepository.update as jest.Mock).mock.calls[0][1];
+      expect(data).not.toHaveProperty('token_version');
     });
   });
 
