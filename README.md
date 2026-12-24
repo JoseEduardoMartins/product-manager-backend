@@ -10,16 +10,47 @@ nvm use                      # Node 16 (.nvmrc)
 npm install
 cp .env.example .env         # ajuste segredos se quiser
 docker compose up -d         # MySQL 8 em localhost:3313
+npm run migration:run        # cria as tabelas
 npm run seed                 # features, perfis admin/cliente e o usuário admin
 npm run start:dev            # API em http://localhost:3000
 ```
 
 O seed cria o admin `admin@productmanager.com` / `admin12345` (troque com
-`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`). Ele compila o projeto e usa as tabelas do
-`DATABASE_SYNCHRONIZE`, então rode-o com o banco no ar.
+`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`). Ele compila o projeto, então rode-o com o
+banco no ar e as migrations aplicadas.
 
-Com `DATABASE_SYNCHRONIZE=true` o TypeORM cria as tabelas a partir das entidades.
-Em produção use `false` e gerencie o schema por migrations.
+## Banco de dados e migrations
+
+O schema vem das migrations em `src/database/migrations`, não mais do `synchronize`.
+A conexão fica em `src/database/data-source.ts`, usada pela API e pelo CLI do TypeORM.
+
+- A API roda as migrations pendentes ao subir (`DATABASE_MIGRATIONS_RUN=true`, padrão).
+  Para rodar só por fora (num passo de deploy, por exemplo), use `false` e
+  `npm run migration:run`.
+- `DATABASE_SYNCHRONIZE` agora é `false` por padrão. `true` só para rascunho local: ele
+  altera as tabelas direto das entidades e pode apagar colunas com dados.
+
+```bash
+npm run migration:show                                    # aplicadas [X] e pendentes [ ]
+npm run migration:run                                     # aplica as pendentes
+npm run migration:revert                                  # desfaz a última
+npm run migration:generate -- src/database/migrations/AddAlgo   # diff entidades × banco
+npm run migration:create -- src/database/migrations/AjusteManual # migration vazia
+```
+
+Mudou uma entidade? Gere a migration, confira o SQL e commite os dois juntos.
+
+### Banco que já existia (criado pelo `synchronize`)
+
+As tabelas já estão lá, então a migration inicial falharia. Marque-a como aplicada uma vez:
+
+```bash
+npm run migration:baseline
+```
+
+O comando cria a tabela `migrations`, registra só a `InitialSchema` (sem executar o SQL) e
+avisa se o banco tiver diferenças em relação às entidades. Banco vazio não precisa disso:
+`migration:run` cria tudo. Rodar de novo não duplica nada.
 
 ## Variáveis de ambiente
 
@@ -30,7 +61,9 @@ Em produção use `false` e gerencie o schema por migrations.
 | `FRONTEND_URL` | Origem(ns) liberadas no CORS, separadas por vírgula |
 | `TRUST_PROXY` | `trust proxy` do Express. Atrás de proxy/load balancer use `1`, senão o limite por IP conta todos como o IP do proxy. Vazio = desligado |
 | `JWT_SECRET` / `JWT_EXPIRES_IN` | Assinatura e validade do token |
-| `DATABASE_*` | Conexão MySQL e `DATABASE_SYNCHRONIZE` |
+| `DATABASE_*` | Conexão MySQL |
+| `DATABASE_MIGRATIONS_RUN` | Roda as migrations pendentes ao subir a API (padrão `true`) |
+| `DATABASE_SYNCHRONIZE` | Cria/altera tabelas direto das entidades (padrão `false`; só rascunho local) |
 | `MAIL_*` | SMTP do e-mail de confirmação de cadastro |
 | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | Usuário admin criado pelo `npm run seed` |
 
@@ -156,6 +189,7 @@ Rotas protegidas e sempre do usuário logado (`@OwnScope()`, qualquer perfil).
 ```bash
 npm test          # testes unitários
 npm run seed      # features/perfis/admin (idempotente)
+npm run migration:show
 npm run lint
 npm run build
 ```
