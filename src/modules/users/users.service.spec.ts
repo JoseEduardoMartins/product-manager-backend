@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { UsersService } from './users.service';
 import { User } from './entities/user.entity';
 import { Profile } from '../profiles/entities/profile.entity';
@@ -218,6 +218,38 @@ describe('UsersService', () => {
 
   describe('update', () => {
     const id = 1;
+
+    // Por padrão ninguém mais usa o telefone/CPF/e-mail do corpo.
+    beforeEach(() => {
+      jest.spyOn(usersRepository, 'findOne').mockResolvedValue(null);
+    });
+
+    it('telefone/CPF/e-mail do próprio usuário não é conflito', async () => {
+      await usersService.update(id, { phone: '48 9 9999 9999' });
+
+      expect(usersRepository.findOne).toHaveBeenCalledWith({
+        select: ['id'],
+        where: { phone: '48 9 9999 9999', id: Not(id) },
+      });
+      expect(usersRepository.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('valor de outra conta: 400 e não salva', async () => {
+      jest
+        .spyOn(usersRepository, 'findOne')
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(new User({ id: 2 }));
+
+      await expect(
+        usersService.update(id, {
+          phone: '48 9 9999 9999',
+          tax_id: '999.999.999-99',
+        }),
+      ).rejects.toMatchObject({
+        response: { message: ['999.999.999-99 já está em uso.'] },
+      });
+      expect(usersRepository.update).not.toHaveBeenCalled();
+    });
 
     const body: UpdateUserDto = {
       name: 'test-1',

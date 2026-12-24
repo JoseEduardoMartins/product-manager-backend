@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { GenericCreateResponse } from '../../common/interfaces/generic-response';
 import { hashPassword } from '../../common/helpers/crypto';
 import { CLIENT_PROFILE } from '../../common/access/profiles';
@@ -11,6 +11,9 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { InternalUpdateUser } from './dto/update-user.dto';
 
 /** Colunas que nunca saem pela listagem, mesmo se pedidas no `select`. */
+/** Colunas que não podem repetir entre contas. */
+const UNIQUE_COLUMNS = ['phone', 'tax_id', 'email'] as const;
+
 const SECRET_COLUMNS = [
   'password',
   'security_code',
@@ -152,6 +155,8 @@ export class UsersService {
     updateUserDto: InternalUpdateUser,
     { keepSessions = false } = {},
   ): Promise<void> {
+    await this.assertUniqueForOthers(id, updateUserDto);
+
     const data = {
       ...updateUserDto,
       ...(updateUserDto.password && {
@@ -163,6 +168,23 @@ export class UsersService {
 
     const response = await this.userRepository.update({ id }, data);
     if (response?.affected === 0) return null;
+  }
+
+  /** Telefone/CPF/e-mail já usado por OUTRA conta: 400 (o próprio não conta). */
+  private async assertUniqueForOthers(
+    id: number,
+    data: InternalUpdateUser,
+  ): Promise<void> {
+    for (const column of UNIQUE_COLUMNS) {
+      const value = data[column];
+      if (value === undefined || value === null) continue;
+
+      const taken = await this.userRepository.findOne({
+        select: ['id'],
+        where: { [column]: value, id: Not(id) },
+      });
+      if (taken) throw new BadRequestException([`${value} já está em uso.`]);
+    }
   }
 
   /** Derruba todas as sessões abertas da conta ("sair de todos os aparelhos"). */
